@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Test P2P Audio + GPS</title>
+</head>
+<body>
+  <button id="joinBtn">Rejoindre la room</button>
+  <div id="status">En attente...</div>
+  <pre id="logs"></pre>
+
+  <script type="module">
+    import { joinRoom } from 'https://esm.sh/trystero/nostr';
+
+    const statusEl = document.getElementById('status');
+    const logsEl = document.getElementById('logs');
+    const log = (msg) => { logsEl.textContent += msg + '\n'; };
+
+    // L'interaction utilisateur (clic) est obligatoire pour autoriser l'audio et le micro
+    document.getElementById('joinBtn').addEventListener('click', async () => {
+      document.getElementById('joinBtn').disabled = true;
+
+      // 1. Connexion à la room (appId isole ton appli sur les relais publics)
+      const config = { appId: 'mon-appli-p2p-vocal-gps' };
+      const room = joinRoom(config, 'salon-test-123');
+      statusEl.textContent = 'Connecté à la room (en attente de pairs)...';
+
+      // 2. Création du canal de données pour les positions (nom limité à 12 octets max !)
+      const [sendPos, getPos] = room.makeAction('pos');
+
+      // Réception des positions des autres pairs
+      getPos((coords, peerId) => {
+        log(`Position de ${peerId.slice(0, 5)} : ${coords.lat}, ${coords.lng}`);
+      });
+
+      // 3. Récupération du micro et diffusion audio
+      try {
+        const localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+        
+        // Envoyer notre flux audio aux pairs déjà présents
+        room.addStream(localStream);
+
+        // Envoyer notre flux audio à chaque nouveau pair qui rejoint plus tard
+        room.onPeerJoin((peerId) => {
+          log(`Pair connecté : ${peerId.slice(0, 5)}`);
+          room.addStream(localStream, peerId);
+        });
+      } catch (err) {
+        log('Erreur accès micro : ' + err.message);
+      }
+
+      // 4. Écoute des flux audio entrants
+      room.onPeerStream((remoteStream, peerId) => {
+        log(`Flux audio reçu de ${peerId.slice(0, 5)}`);
+        const audio = new Audio();
+        audio.srcObject = remoteStream;
+        audio.play().catch(e => log('Lecture audio bloquée : ' + e.message));
+      });
+
+      room.onPeerLeave((peerId) => {
+        log(`Pair déconnecté : ${peerId.slice(0, 5)}`);
+      });
+
+      // 5. Envoi de la position GPS en continu
+      if ('geolocation' in navigator) {
+        navigator.geolocation.watchPosition(
+          (pos) => {
+            const coords = {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude
+            };
+            sendPos(coords); // Diffuse à toute la room
+          },
+          (err) => log('Erreur GPS : ' + err.message),
+          { enableHighAccuracy: true, maximumAge: 2000 }
+        );
+      }
+    });
+  </script>
+</body>
+</html>
