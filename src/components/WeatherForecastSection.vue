@@ -61,7 +61,9 @@ function dayIconClass(code: number, windMax: number, stormRisk: number): string 
         :key="day.date"
         :class="[
           'rounded-lg border border-slate-200 bg-slate-50 p-2.5',
-          compact ? 'flex flex-col justify-between gap-1.5' : 'flex items-center justify-between gap-2',
+          compact
+            ? 'flex flex-col justify-between gap-1.5'
+            : 'flex items-center justify-between gap-2',
         ]"
       >
         <div class="min-w-0">
@@ -81,7 +83,10 @@ function dayIconClass(code: number, windMax: number, stormRisk: number): string 
           <strong class="block font-mono text-xs tabular-nums text-slate-950">
             {{ day.tempMinC }}° / {{ day.tempMaxC }}°C
           </strong>
-          <div class="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-slate-600" :class="compact ? 'justify-between' : 'justify-end'">
+          <div
+            class="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-slate-600"
+            :class="compact ? 'justify-between' : 'justify-end'"
+          >
             <span>{{ day.windMaxKmh }} km/h</span>
             <span
               :class="[

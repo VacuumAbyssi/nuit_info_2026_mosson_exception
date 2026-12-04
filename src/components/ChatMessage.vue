@@ -12,7 +12,9 @@ withDefaults(
 </script>
 
 <template>
-  <div :class="['max-w-[88%] rounded-xl p-3', own ? 'ml-auto bg-sky-600 text-white' : 'bg-slate-100']">
+  <div
+    :class="['max-w-[88%] rounded-xl p-3', own ? 'ml-auto bg-sky-600 text-white' : 'bg-slate-100']"
+  >
     <span
       :class="[
         'mb-1 block text-[8px] font-bold tracking-wider',

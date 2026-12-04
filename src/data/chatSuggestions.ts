@@ -4,13 +4,6 @@ export interface ChatSuggestion {
   text: string
 }
 
-export interface ChatMessageItem {
-  id: number
-  sender: 'QG' | 'VOUS'
-  time: string
-  text: string
-}
-
 export const CHAT_SUGGESTIONS: ChatSuggestion[] = [
   {
     id: 'status-ok',
@@ -41,20 +34,5 @@ export const CHAT_SUGGESTIONS: ChatSuggestion[] = [
     id: 'low-battery',
     label: 'Batterie faible',
     text: 'Batterie faible, passage en mode économie d’énergie.',
-  },
-]
-
-export const INITIAL_QG_MESSAGES: ChatMessageItem[] = [
-  {
-    id: 1,
-    sender: 'QG',
-    time: '14:12',
-    text: 'Température en hausse secteur Sud. Vérifie ton panneau solaire avant le passage de la dune.',
-  },
-  {
-    id: 2,
-    sender: 'VOUS',
-    time: '14:14',
-    text: 'Bien reçu, je fixe le panneau et je reprends la route.',
   },
 ]

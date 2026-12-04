@@ -1,30 +1,67 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppBrand from '@/components/AppBrand.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import QrCodeBox from '@/components/QrCodeBox.vue'
+import { DEFAULT_ROOM_ID, useMissionStore } from '@/stores/missionStore'
+import type { Role } from '@/types/mission'
 
 const router = useRouter()
+const missionStore = useMissionStore()
+
 const copied = ref(false)
-const roomCode = ref('NAMIB-42')
+const copyFailed = ref(false)
+const roomCode = ref(missionStore.roomId || DEFAULT_ROOM_ID)
+
+const normalizedRoomCode = computed(() => roomCode.value.trim().toUpperCase() || DEFAULT_ROOM_ID)
+
+const shareLink = computed(() => {
+  if (typeof window === 'undefined') {
+    return `namib-link.app/#/qg/${normalizedRoomCode.value}`
+  }
+  const base = `${window.location.origin}${window.location.pathname}`
+  return `${base}#/qg/${normalizedRoomCode.value}`
+})
+
+function resetCopyState() {
+  copied.value = false
+  copyFailed.value = false
+}
 
 function randomizeCode() {
   const num = Math.floor(10 + Math.random() * 89)
   roomCode.value = `NAMIB-${num}`
+  resetCopyState()
 }
 
 async function copyShareLink() {
-  const link = `namib-link.app/#/qg/${roomCode.value}`
+  copied.value = false
+  copyFailed.value = false
+
   if (typeof navigator !== 'undefined' && navigator.clipboard) {
     try {
-      await navigator.clipboard.writeText(link)
+      await navigator.clipboard.writeText(shareLink.value)
+      copied.value = true
+      return
     } catch {
       // Clipboard API may be unavailable in non-HTTPS contexts
     }
   }
-  copied.value = true
+  copyFailed.value = true
+}
+
+async function launchSession(targetRole: Role) {
+  const code = normalizedRoomCode.value
+  roomCode.value = code
+  void missionStore.connect(code, targetRole)
+
+  if (targetRole === 'hq') {
+    await router.push({ name: 'qg', params: { roomId: code } })
+  } else {
+    await router.push({ name: 'explorer', params: { tab: 'cockpit' }, query: { room: code } })
+  }
 }
 </script>
 
@@ -50,16 +87,16 @@ async function copyShareLink() {
           à Star Command.
         </h1>
         <p class="mt-4 max-w-xl text-sm leading-6 text-slate-600">
-          Télémétrie de survie P2P, supervision scientifique et assistance critique, sans serveur
-          intermédiaire.
+          Télémétrie de survie P2P, supervision scientifique, carte partagée et assistance critique,
+          sans serveur intermédiaire.
         </p>
       </div>
 
       <div class="grid gap-4 md:grid-cols-2">
         <button
           type="button"
-          class="group min-h-40 rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition hover:border-sky-500 hover:shadow-md"
-          @click="router.push('/explorateur')"
+          class="group min-h-44 rounded-xl border-2 border-slate-300 bg-white p-5 text-left shadow-sm transition hover:border-sky-600"
+          @click="launchSession('explorer')"
         >
           <span class="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-sky-50 text-sky-700">
             <AppIcon name="compass" class="h-6 w-6" />
@@ -67,15 +104,15 @@ async function copyShareLink() {
           <h2 class="font-bold">MODE EXPLORATEUR</h2>
           <p class="mt-1 text-xs text-slate-500">Interface terrain mobile &amp; capteurs IoT</p>
           <span class="mt-4 flex items-center gap-1 text-xs font-bold text-sky-700">
-            Ouvrir le cockpit
+            Ouvrir le cockpit ({{ normalizedRoomCode }})
             <AppIcon name="arrow" class="h-4 w-4" />
           </span>
         </button>
 
         <button
           type="button"
-          class="group min-h-40 rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition hover:border-emerald-500 hover:shadow-md"
-          @click="router.push('/qg')"
+          class="group min-h-44 rounded-xl border-2 border-slate-300 bg-white p-5 text-left shadow-sm transition hover:border-emerald-600"
+          @click="launchSession('hq')"
         >
           <span
             class="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-emerald-50 text-emerald-700"
@@ -85,7 +122,7 @@ async function copyShareLink() {
           <h2 class="font-bold">MODE QG STAR COMMAND</h2>
           <p class="mt-1 text-xs text-slate-500">Supervision desktop &amp; télé-assistance</p>
           <span class="mt-4 flex items-center gap-1 text-xs font-bold text-emerald-700">
-            Ouvrir la supervision
+            Ouvrir la supervision ({{ normalizedRoomCode }})
             <AppIcon name="arrow" class="h-4 w-4" />
           </span>
         </button>
@@ -97,16 +134,25 @@ async function copyShareLink() {
             <span class="tech-label">Appairage WebRTC</span>
             <h2 class="font-bold">Code de salle P2P</h2>
           </div>
-          <span class="status-pill">PRÊT</span>
+          <span class="status-pill">
+            {{
+              missionStore.status === 'connected' ? `CONNECTÉ (${missionStore.peerCount})` : 'PRÊT'
+            }}
+          </span>
         </div>
 
         <div class="flex gap-2">
-          <div class="flex min-h-12 flex-1 items-center rounded-lg border border-slate-300 px-4 font-mono font-bold">
-            {{ roomCode }}
-          </div>
+          <input
+            v-model="roomCode"
+            type="text"
+            aria-label="Code de salle P2P"
+            placeholder="NAMIB-42"
+            class="min-h-12 flex-1 rounded-lg border border-slate-300 bg-white px-4 font-mono font-bold uppercase text-slate-950 outline-none focus:border-sky-600"
+            @input="resetCopyState"
+          />
           <button
             type="button"
-            class="grid min-h-12 min-w-12 place-items-center rounded-lg border border-slate-300"
+            class="grid min-h-12 min-w-12 place-items-center rounded-lg border border-slate-300 bg-white hover:border-sky-600"
             aria-label="Générer aléatoirement"
             @click="randomizeCode"
           >
@@ -117,25 +163,31 @@ async function copyShareLink() {
         <div class="mt-3 grid gap-3 rounded-xl bg-slate-100 p-3 md:grid-cols-[1fr_auto]">
           <div>
             <span class="tech-label">Lien de partage QG</span>
-            <p class="mt-1 break-all font-mono text-xs">namib-link.app/#/qg/{{ roomCode }}</p>
+            <p class="mt-1 break-all font-mono text-xs">{{ shareLink }}</p>
             <button
               type="button"
               class="mt-3 flex min-h-12 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs font-bold"
               @click="copyShareLink"
             >
               <AppIcon name="copy" class="h-4 w-4" />
-              {{ copied ? 'Lien copié' : 'Copier le lien' }}
+              {{
+                copied
+                  ? 'Lien copié'
+                  : copyFailed
+                    ? 'Copie indisponible (HTTPS requis)'
+                    : 'Copier le lien'
+              }}
             </button>
           </div>
-          <QrCodeBox />
+          <QrCodeBox :value="shareLink" />
         </div>
 
         <button
           type="button"
-          class="mt-4 min-h-14 w-full rounded-xl bg-slate-950 text-sm font-extrabold tracking-wide text-white"
-          @click="router.push('/explorateur')"
+          class="mt-4 min-h-14 w-full rounded-xl bg-slate-950 text-sm font-extrabold tracking-wide text-white transition hover:bg-sky-700"
+          @click="launchSession('explorer')"
         >
-          LANCER LA SESSION P2P
+          LANCER LA SESSION P2P ({{ normalizedRoomCode }})
         </button>
       </AppPanel>
     </div>

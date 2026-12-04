@@ -193,13 +193,13 @@ export function calculateDistanceMeters(a: [number, number], b: [number, number]
   const dLng = toRad(b[1] - a[1])
   const sinLat = Math.sin(dLat / 2)
   const sinLng = Math.sin(dLng / 2)
-  const h =
-    sinLat * sinLat + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * sinLng * sinLng
+  const h = sinLat * sinLat + Math.cos(toRad(a[0])) * Math.cos(toRad(b[0])) * sinLng * sinLng
   return 2 * earthRadius * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h))
 }
 
 export function formatDistance(meters: number): string {
-  if (meters < 1000) return `${Math.round(meters)} m`
+  const rounded = Math.round(meters)
+  if (rounded < 1000) return `${rounded} m`
   return `${(meters / 1000).toFixed(2)} km`
 }
 

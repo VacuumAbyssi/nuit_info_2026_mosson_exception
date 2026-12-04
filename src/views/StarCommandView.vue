@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AppBrand from '@/components/AppBrand.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
@@ -13,18 +13,99 @@ import TacticalMap from '@/components/TacticalMap.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
 import { useAlertStore } from '@/stores/alerts'
 import { useChatStore } from '@/stores/chat'
+import { DEFAULT_ROOM_ID, useMissionStore } from '@/stores/missionStore'
 import { useNavigationStore } from '@/stores/navigation'
 import { useWeatherStore } from '@/stores/weather'
+import type { HqOrderAction, MissionAlert } from '@/types/mission'
 
+const route = useRoute()
 const router = useRouter()
 const alertStore = useAlertStore()
 const chatStore = useChatStore()
+const missionStore = useMissionStore()
 const navigationStore = useNavigationStore()
 const weatherStore = useWeatherStore()
 
-onMounted(() => {
+const tacticalMapRef = ref<InstanceType<typeof TacticalMap> | null>(null)
+const lastOrderFeedback = ref('')
+const clockLabel = ref(formatClock())
+let clockTimer: ReturnType<typeof setInterval> | null = null
+
+function formatClock(): string {
+  return new Date().toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
+
+function formatEventTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
+function resolveRouteRoomId(): string | undefined {
+  const param = route.params.roomId
+  if (typeof param === 'string' && param.trim().length > 0) {
+    return param.trim().toUpperCase()
+  }
+  const query = route.query.room
+  if (typeof query === 'string' && query.trim().length > 0) {
+    return query.trim().toUpperCase()
+  }
+  return undefined
+}
+
+onMounted(async () => {
   weatherStore.initWeather()
+  await missionStore.ensureConnected('hq', resolveRouteRoomId())
+  clockTimer = setInterval(() => {
+    clockLabel.value = formatClock()
+  }, 1000)
 })
+
+watch(
+  () => route.params.roomId,
+  async () => {
+    const targetRoom = resolveRouteRoomId()
+    if (targetRoom) {
+      await missionStore.ensureConnected('hq', targetRoom)
+    }
+  },
+)
+
+onBeforeUnmount(() => {
+  if (clockTimer !== null) {
+    clearInterval(clockTimer)
+    clockTimer = null
+  }
+})
+
+const activeRoomId = computed(() => missionStore.roomId || resolveRouteRoomId() || DEFAULT_ROOM_ID)
+
+const hasCriticalAlert = computed(() =>
+  missionStore.unacknowledgedAlerts.some((alert) => alert.severity === 'critical'),
+)
+
+const heartRate = computed(() => missionStore.telemetry?.heartRate ?? 118)
+const vigilance = computed(() => missionStore.telemetry?.vigilance ?? 82)
+const isCriticalVitals = computed(() => heartRate.value > 155 || vigilance.value < 40)
+
+const heartRateHistory = computed(() =>
+  missionStore.telemetryHistory.map((point) => point.heartRate),
+)
+const vigilanceHistory = computed(() =>
+  missionStore.telemetryHistory.map((point) => point.vigilance),
+)
+
+const waterPct = computed(() => missionStore.telemetry?.waterLevel ?? 70)
+const waterLiters = computed(() => ((waterPct.value / 100) * 6).toFixed(1))
+const foodPct = computed(() => missionStore.telemetry?.foodLevel ?? 75)
+const foodPacks = computed(() => Number(((foodPct.value / 100) * 4).toFixed(1)))
+const globalBatteryPct = computed(() => missionStore.telemetry?.globalBattery ?? 84)
+const visorBatteryPct = computed(() => missionStore.telemetry?.visorBattery ?? 76)
 
 const envMetrics = computed(() => {
   const w = weatherStore.activeWeather
@@ -55,8 +136,8 @@ const eventToneColors = {
       <button type="button" aria-label="Retour au portail" @click="router.push('/')">
         <AppBrand compact />
       </button>
-      <h1 class="text-sm font-bold tracking-[.08em] text-slate-900">
-        STAR COMMAND · NAMIB-42
+      <h1 class="text-sm font-extrabold tracking-[.08em]">
+        STAR COMMAND // SUPERVISION MISSION {{ activeRoomId }}
       </h1>
       <div class="flex items-center gap-3 text-[11px] font-bold">
         <span class="rounded-full bg-sky-50 px-2.5 py-1 font-mono text-[10px] text-sky-700">
@@ -73,10 +154,31 @@ const eventToneColors = {
           <span class="status-dot" />
           {{ alertStore.activeAlert ? 'ALERTE ACTIVE' : 'NOMINAL' }}
         </span>
+        <span class="font-mono">{{ clockLabel }}</span>
       </div>
     </header>
 
-    <main class="grid h-[calc(100vh-64px)] min-h-[760px] grid-cols-[28%_44%_28%] gap-4 p-4">
+    <div
+      :class="[
+        'border-b px-5 py-2 text-center text-[10px] font-bold',
+        missionStore.status === 'connected'
+          ? 'border-sky-200 bg-sky-50 text-sky-800'
+          : 'border-amber-200 bg-amber-50 text-amber-800',
+      ]"
+    >
+      <template v-if="missionStore.status === 'connected'">
+        TUNNEL WEBRTC DIRECT ACTIF · {{ missionStore.peerCount }} PAIR(S) · ROOM {{ activeRoomId }}
+        · CARTE SYNCHRONISÉE
+      </template>
+      <template v-else>
+        EN ATTENTE DE CONNEXION DE L’EXPLORATEUR SUR LA ROOM {{ activeRoomId }} (MODE LOCAL-FIRST
+        ACTIF)
+      </template>
+    </div>
+
+    <main
+      class="grid min-h-[760px] grid-cols-1 gap-3 p-3 lg:h-[calc(100vh-101px)] lg:grid-cols-[minmax(0,28fr)_minmax(0,44fr)_minmax(0,28fr)]"
+    >
       <div class="space-y-3 overflow-y-auto">
         <AppPanel class="p-4">
           <div class="flex items-center gap-3">
@@ -86,7 +188,19 @@ const eventToneColors = {
             <div>
               <span class="tech-label">Explorateur · Terrain</span>
               <h2 class="font-bold">Alex Mercer</h2>
-              <span class="text-[10px] font-bold text-emerald-700">● NAMIB-VISOR CONNECTÉ</span>
+              <span
+                :class="[
+                  'text-[10px] font-bold',
+                  missionStore.status === 'connected' ? 'text-emerald-700' : 'text-amber-700',
+                ]"
+              >
+                ●
+                {{
+                  missionStore.status === 'connected'
+                    ? 'NAMIB-VISOR CONNECTÉ'
+                    : 'EN ATTENTE SIGNAL P2P'
+                }}
+              </span>
             </div>
           </div>
         </AppPanel>
@@ -94,7 +208,9 @@ const eventToneColors = {
         <AppPanel class="p-4">
           <div class="flex justify-between">
             <div>
-              <span class="tech-label">Flux 1 Hz</span>
+              <span class="tech-label"
+                >Flux P2P · {{ missionStore.telemetryHistory.length }}/60</span
+              >
               <h2 class="font-bold">Télémétrie physiologique</h2>
             </div>
             <span
@@ -137,12 +253,34 @@ const eventToneColors = {
           </div>
         </AppPanel>
 
-        <InventoryManager show-visor-battery />
+        <AppPanel class="space-y-5 p-4">
+          <span class="tech-label">Ressources explorateur</span>
+          <VitalGauge
+            label="Eau"
+            :value="`${waterLiters} L / 6 L`"
+            :pct="waterPct"
+            tone="sky"
+            icon="droplet"
+          />
+          <VitalGauge label="Nourriture" :value="`${foodPacks} / 4`" :pct="foodPct" icon="food" />
+          <VitalGauge
+            label="Batterie"
+            :value="`${globalBatteryPct} %`"
+            :pct="globalBatteryPct"
+            icon="battery"
+          />
+          <VitalGauge
+            label="Batterie Visor"
+            :value="`${visorBatteryPct} %`"
+            :pct="visorBatteryPct"
+            icon="glasses"
+          />
+        </AppPanel>
       </div>
 
       <div class="flex min-h-0 flex-col gap-3">
         <AppPanel class="min-h-0 flex-1 overflow-hidden p-2">
-          <TacticalMap desktop />
+          <TacticalMap ref="tacticalMapRef" desktop role="hq" />
         </AppPanel>
 
         <AppPanel class="grid grid-cols-7 divide-x divide-slate-100 p-3">
@@ -157,10 +295,19 @@ const eventToneColors = {
         <AppPanel class="flex items-center justify-between p-4">
           <div>
             <span class="tech-label">Check-list en direct</span>
-            <b class="ml-3 text-sm">5 / 6 validés</b>
+            <b class="ml-3 text-sm">
+              {{ missionStore.checklistProgress.done }} / {{ missionStore.checklistProgress.total }}
+              validés
+            </b>
           </div>
-          <div class="h-2 w-1/2 rounded bg-slate-200">
-            <div class="h-full w-5/6 rounded bg-amber-600" />
+          <div class="h-2 w-1/2 overflow-hidden rounded bg-slate-200">
+            <div
+              :class="[
+                'h-full rounded transition-all',
+                missionStore.checklistProgress.percent === 100 ? 'bg-emerald-600' : 'bg-amber-600',
+              ]"
+              :style="{ width: `${missionStore.checklistProgress.percent}%` }"
+            />
           </div>
         </AppPanel>
       </div>
@@ -181,6 +328,45 @@ const eventToneColors = {
                 <span class="text-[10px] text-slate-500">{{ ev.desc }}</span>
               </div>
             </div>
+          </div>
+
+          <p v-if="sortedAlerts.length === 0" class="text-xs text-slate-500">
+            Aucune alerte reçue sur la room {{ activeRoomId }}.
+          </p>
+
+          <div
+            v-for="alert in sortedAlerts"
+            :key="alert.id"
+            :class="[
+              'mb-2 flex items-start justify-between gap-2 border-l-2 py-2 pl-3 last:mb-0',
+              alert.severity === 'critical'
+                ? 'border-rose-500 bg-rose-50/40'
+                : 'border-amber-500 bg-amber-50/30',
+            ]"
+          >
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 gap-3 text-left"
+              @click="focusAlertOnMap(alert)"
+            >
+              <span class="shrink-0 font-mono text-[10px]">
+                {{ formatEventTime(alert.timestamp) }}
+              </span>
+              <div class="min-w-0">
+                <b class="block text-[10px] uppercase"> {{ alert.type }} · {{ alert.severity }} </b>
+                <span class="block text-[10px] text-slate-600">{{ alert.message }}</span>
+              </div>
+            </button>
+
+            <button
+              v-if="!alert.acknowledged"
+              type="button"
+              class="shrink-0 rounded border border-slate-300 bg-white px-2 py-1 text-[9px] font-bold text-slate-700 hover:border-emerald-600 hover:text-emerald-700"
+              @click="missionStore.acknowledgeAlert(alert.id)"
+            >
+              Acquitter
+            </button>
+            <span v-else class="shrink-0 text-[9px] font-bold text-emerald-700">OK</span>
           </div>
         </AppPanel>
 
@@ -207,24 +393,30 @@ const eventToneColors = {
               @click="alertStore.triggerDisasterAlert()"
             />
           </div>
+          <p v-if="lastOrderFeedback" class="mt-2 font-mono text-[10px] font-bold text-sky-700">
+            {{ lastOrderFeedback }}
+          </p>
         </AppPanel>
 
         <AppPanel class="p-4">
           <span class="tech-label">Canal P2P chiffré</span>
           <h2 class="mb-3 font-bold">Communication casque</h2>
           <div class="max-h-48 space-y-2 overflow-y-auto">
+            <p v-if="chatStore.messages.length === 0" class="text-xs text-slate-500">
+              Aucun message échangé avec l’explorateur.
+            </p>
             <ChatMessage
               v-for="msg in chatStore.messages"
               :key="msg.id"
               :who="`${msg.sender} · ${msg.time}`"
               :text="msg.text"
-              :own="msg.sender === 'QG'"
+              :own="msg.isOwn"
             />
           </div>
           <div class="mt-3 border-t border-slate-200 pt-3">
             <ChatComposer
               placeholder="Message prioritaire…"
-              @send="(text) => chatStore.sendMessage(text, 'QG')"
+              @send="(text) => chatStore.sendMessage(text)"
             />
           </div>
         </AppPanel>

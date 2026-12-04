@@ -39,8 +39,8 @@
     height: 0.5rem;
     margin-right: 0.25rem;
     border-radius: 999px;
-    background: #059669;
-    box-shadow: 0 0 0 3px #d1fae5;
+    background: currentColor;
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 22%, transparent);
   }
 
   .status-pill {

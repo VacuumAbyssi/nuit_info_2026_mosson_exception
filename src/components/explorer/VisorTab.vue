@@ -122,7 +122,7 @@ const metrics = computed(
             {{ alertStore.hasVitalAnomaly ? 'ALERTE · SEUIL DÉPASSÉ' : 'ACTIF · 1 HZ' }}
           </span>
         </div>
-        <p class="text-xs text-slate-500">Capteurs temporaux &amp; oculométrie</p>
+        <p class="text-xs text-slate-500">Capteurs temporaux &amp; oculométrie (flux P2P)</p>
       </div>
     </AppPanel>
 

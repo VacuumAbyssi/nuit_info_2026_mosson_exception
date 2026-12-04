@@ -219,7 +219,9 @@ export const useWeatherStore = defineStore('weather', () => {
         windSpeedKmh: Math.round(cur.wind_speed_10m ?? 0),
         windDirection: degreesToCompass(cur.wind_direction_10m ?? 0),
         humidityPct: Math.round(cur.relative_humidity_2m ?? 0),
-        stormRiskPct: Math.round(hourlyStorm ?? (cur.weather_code && cur.weather_code >= 95 ? 85 : 5)),
+        stormRiskPct: Math.round(
+          hourlyStorm ?? (cur.weather_code && cur.weather_code >= 95 ? 85 : 5),
+        ),
         conditionLabel: decodeWeatherCode(cur.weather_code ?? 0),
       }
 

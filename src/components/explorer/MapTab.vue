@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import TacticalMap from '@/components/TacticalMap.vue'
+import { useMissionStore } from '@/stores/missionStore'
 import { useNavigationStore } from '@/stores/navigation'
 
+const missionStore = useMissionStore()
 const navigationStore = useNavigationStore()
 
 const stats = computed(
@@ -15,14 +17,26 @@ const stats = computed(
     ] as const,
 )
 
+const destinationOriginLabel = computed(() => {
+  const dest = navigationStore.destination
+  if (!dest) return ''
+  if (dest.setBy === 'hq' || dest.source === 'hq') return 'Assignée par le QG'
+  return dest.source === 'search' ? 'Recherche' : 'Appui long'
+})
+
 function formatCoord(value: number, pos: string, neg: string): string {
   return `${Math.abs(value).toFixed(4)}° ${value >= 0 ? pos : neg}`
+}
+
+function clearDestination() {
+  navigationStore.clearDestination()
+  void missionStore.clearSharedDestination()
 }
 </script>
 
 <template>
   <div class="pb-24">
-    <TacticalMap />
+    <TacticalMap role="explorer" />
 
     <div class="grid grid-cols-4 border-b border-slate-300 bg-white p-3 text-center">
       <div v-for="[k, v] in stats" :key="k" class="border-r border-slate-200 last:border-0">
@@ -31,12 +45,14 @@ function formatCoord(value: number, pos: string, neg: string): string {
       </div>
     </div>
 
-    <div v-if="navigationStore.destination" class="m-3 rounded-xl border border-slate-300 bg-white p-3 shadow-sm">
+    <div
+      v-if="navigationStore.destination"
+      class="m-3 rounded-xl border border-slate-300 bg-white p-3 shadow-sm"
+    >
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0">
           <span class="tech-label text-sky-700">
-            Destination active ·
-            {{ navigationStore.destination.source === 'search' ? 'Recherche' : 'Appui long' }}
+            Destination active · {{ destinationOriginLabel }}
           </span>
           <h2 class="truncate text-sm font-bold text-slate-950">
             {{ navigationStore.destination.label }}
@@ -50,7 +66,7 @@ function formatCoord(value: number, pos: string, neg: string): string {
         <button
           type="button"
           class="shrink-0 rounded-lg border border-slate-300 px-2.5 py-1.5 text-[10px] font-bold text-slate-700 hover:border-rose-400 hover:text-rose-700"
-          @click="navigationStore.clearDestination()"
+          @click="clearDestination"
         >
           Effacer
         </button>

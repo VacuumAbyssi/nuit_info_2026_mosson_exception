@@ -1,10 +1,44 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { INITIAL_QG_MESSAGES, type ChatMessageItem } from '@/data/chatSuggestions'
+import { useMissionStore } from '@/stores/missionStore'
+import type { Role } from '@/types/mission'
+
+export interface DisplayChatMessage {
+  id: string
+  sender: 'QG' | 'VOUS' | 'EXPLORATEUR'
+  rawSender: Role
+  isOwn: boolean
+  time: string
+  text: string
+}
+
+function formatMessageTime(timestamp: number): string {
+  return new Date(timestamp).toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
 
 export const useChatStore = defineStore('chat', () => {
+  const missionStore = useMissionStore()
   const isOpen = ref(false)
-  const messages = ref<ChatMessageItem[]>([...INITIAL_QG_MESSAGES])
+
+  const messages = computed<DisplayChatMessage[]>(() =>
+    missionStore.messages.map((msg) => {
+      const isOwn = msg.sender === missionStore.role
+      const senderLabel: DisplayChatMessage['sender'] =
+        msg.sender === 'hq' ? 'QG' : isOwn ? 'VOUS' : 'EXPLORATEUR'
+
+      return {
+        id: msg.id,
+        sender: senderLabel,
+        rawSender: msg.sender,
+        isOwn,
+        time: formatMessageTime(msg.timestamp),
+        text: msg.text,
+      }
+    }),
+  )
 
   function openChat() {
     isOpen.value = true
@@ -18,21 +52,10 @@ export const useChatStore = defineStore('chat', () => {
     isOpen.value = !isOpen.value
   }
 
-  function sendMessage(rawText: string, sender: 'QG' | 'VOUS' = 'VOUS') {
+  function sendMessage(rawText: string) {
     const text = rawText.trim()
     if (!text) return
-
-    const time = new Date().toLocaleTimeString('fr-FR', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-
-    messages.value.push({
-      id: Date.now() + Math.random(),
-      sender,
-      time,
-      text,
-    })
+    void missionStore.sendMessage(text)
   }
 
   return {

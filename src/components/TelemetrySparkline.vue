@@ -20,7 +20,29 @@ const props = withDefaults(
   },
 )
 
-const gradientId = useId()
+const points = computed(() => {
+  if (props.values && props.values.length >= 2) {
+    const slice = props.values.slice(-24)
+    const minVal = props.min ?? Math.min(...slice)
+    const maxVal = props.max ?? Math.max(...slice)
+    const range = Math.max(1, maxVal - minVal)
+    const stepX = 120 / (slice.length - 1)
+
+    return slice
+      .map((val, idx) => {
+        const clamped = Math.max(minVal, Math.min(maxVal, val))
+        const normalized = (clamped - minVal) / range
+        const x = Number((idx * stepX).toFixed(1))
+        const y = Number((35 - normalized * 30).toFixed(1))
+        return `${x},${y}`
+      })
+      .join(' ')
+  }
+
+  return props.critical
+    ? '0,34 12,31 24,35 36,22 48,25 60,11 72,18 84,6 96,14 108,3 120,8'
+    : '0,27 12,24 24,26 36,20 48,22 60,14 72,18 84,12 96,16 108,9 120,12'
+})
 
 const resolvedTone = computed(() => {
   if (props.critical) return 'rose'
