@@ -18,9 +18,7 @@ const title = computed(() => {
       : 'Eau & nourriture en manque'
   }
   if (inventory.emptyAlert === 'water') {
-    return inventory.waterSeverity === 'empty'
-      ? 'Réserve d’eau épuisée'
-      : 'Manque d’eau critique'
+    return inventory.waterSeverity === 'empty' ? 'Réserve d’eau épuisée' : 'Manque d’eau critique'
   }
   return inventory.foodSeverity === 'empty'
     ? 'Plus de rations alimentaires'

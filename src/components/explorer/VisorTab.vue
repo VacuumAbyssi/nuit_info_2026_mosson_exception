@@ -5,33 +5,71 @@ import AppPanel from '@/components/AppPanel.vue'
 import PhysioFluxChart from '@/components/PhysioFluxChart.vue'
 import TelemetrySparkline from '@/components/TelemetrySparkline.vue'
 import { useAlertStore } from '@/stores/alerts'
+import { useMissionStore } from '@/stores/missionStore'
 
 const alertStore = useAlertStore()
+const missionStore = useMissionStore()
 
-const pulseHistory = computed(() =>
-  alertStore.heartRateBpm > 155
-    ? [116, 122, 130, 138, 146, 155, 161, alertStore.heartRateBpm]
-    : [110, 114, 112, 117, 115, 119, 117, alertStore.heartRateBpm],
+const currentHeartRate = computed(
+  () => missionStore.telemetry?.heartRate ?? alertStore.heartRateBpm,
+)
+const currentVigilance = computed(
+  () => missionStore.telemetry?.vigilance ?? alertStore.vigilancePct,
+)
+const currentSpeed = computed(() => missionStore.telemetry?.speed ?? alertStore.speedKmh)
+const currentVisorBattery = computed(
+  () => missionStore.telemetry?.visorBattery ?? alertStore.visorBatteryPct,
 )
 
-const vigilanceHistory = computed(() =>
-  alertStore.vigilancePct < 40
-    ? [82, 74, 66, 55, 47, 39, 34, alertStore.vigilancePct]
-    : [86, 85, 84, 85, 83, 84, 83, alertStore.vigilancePct],
+const isAnomaly = computed(
+  () =>
+    alertStore.hasVitalAnomaly ||
+    currentHeartRate.value > 155 ||
+    currentVigilance.value < 40 ||
+    currentVisorBattery.value < 15,
 )
 
-const speedHistory = computed(() => [3.4, 3.6, 3.9, 4.1, 3.8, 3.7, 3.9, alertStore.speedKmh])
-const batteryHistory = computed(() => [82, 81, 80, 79, 78, 77, 77, alertStore.visorBatteryPct])
+const pulseHistory = computed(() => {
+  if (missionStore.telemetryHistory.length >= 2) {
+    return missionStore.telemetryHistory.map((pt) => pt.heartRate)
+  }
+  return currentHeartRate.value > 155
+    ? [116, 122, 130, 138, 146, 155, 161, currentHeartRate.value]
+    : [110, 114, 112, 117, 115, 119, 117, currentHeartRate.value]
+})
+
+const vigilanceHistory = computed(() => {
+  if (missionStore.telemetryHistory.length >= 2) {
+    return missionStore.telemetryHistory.map((pt) => pt.vigilance)
+  }
+  return currentVigilance.value < 40
+    ? [82, 74, 66, 55, 47, 39, 34, currentVigilance.value]
+    : [86, 85, 84, 85, 83, 84, 83, currentVigilance.value]
+})
+
+const speedHistory = computed(() => {
+  if (missionStore.telemetryHistory.length >= 2) {
+    return missionStore.telemetryHistory.map((pt) => pt.speed)
+  }
+  return [3.4, 3.6, 3.9, 4.1, 3.8, 3.7, 3.9, currentSpeed.value]
+})
+
+const batteryHistory = computed(() => {
+  if (missionStore.telemetryHistory.length >= 2) {
+    return missionStore.telemetryHistory.map((pt) => pt.visorBattery)
+  }
+  return [82, 81, 80, 79, 78, 77, 77, currentVisorBattery.value]
+})
 
 const metrics = computed(
   () =>
     [
       {
         label: 'Pouls',
-        value: String(alertStore.heartRateBpm),
+        value: String(currentHeartRate.value),
         unit: 'bpm',
         threshold: 'Seuil > 155',
-        critical: alertStore.heartRateBpm > 155,
+        critical: currentHeartRate.value > 155,
         values: pulseHistory.value,
         min: 80,
         max: 180,
@@ -39,10 +77,10 @@ const metrics = computed(
       },
       {
         label: 'Vigilance',
-        value: String(alertStore.vigilancePct),
+        value: String(currentVigilance.value),
         unit: '%',
         threshold: 'Seuil < 40',
-        critical: alertStore.vigilancePct < 40,
+        critical: currentVigilance.value < 40,
         values: vigilanceHistory.value,
         min: 0,
         max: 100,
@@ -50,7 +88,7 @@ const metrics = computed(
       },
       {
         label: 'Vitesse',
-        value: String(alertStore.speedKmh),
+        value: currentSpeed.value.toFixed(1),
         unit: 'km/h',
         threshold: '0 > 10 min',
         critical: false,
@@ -61,10 +99,10 @@ const metrics = computed(
       },
       {
         label: 'Batterie',
-        value: String(alertStore.visorBatteryPct),
+        value: String(currentVisorBattery.value),
         unit: '%',
         threshold: 'Seuil < 15',
-        critical: alertStore.visorBatteryPct < 15,
+        critical: currentVisorBattery.value < 15,
         values: batteryHistory.value,
         min: 0,
         max: 100,
@@ -114,12 +152,14 @@ const metrics = computed(
           <span
             :class="[
               'rounded px-1.5 py-1 text-[8px] font-bold',
-              alertStore.hasVitalAnomaly
-                ? 'bg-rose-50 text-rose-700'
-                : 'bg-emerald-50 text-emerald-700',
+              isAnomaly ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700',
             ]"
           >
-            {{ alertStore.hasVitalAnomaly ? 'ALERTE · SEUIL DÉPASSÉ' : 'ACTIF · 1 HZ' }}
+            {{
+              isAnomaly
+                ? 'ALERTE · SEUIL DÉPASSÉ'
+                : `ACTIF · ${missionStore.telemetryHistory.length}/60 PTS`
+            }}
           </span>
         </div>
         <p class="text-xs text-slate-500">Capteurs temporaux &amp; oculométrie (flux P2P)</p>
@@ -152,7 +192,7 @@ const metrics = computed(
 
     <AppPanel class="p-4">
       <div class="mb-2">
-        <span class="tech-label">60 dernières secondes</span>
+        <span class="tech-label">60 derniers points P2P</span>
         <h2 class="font-bold">Flux physiologique</h2>
       </div>
       <PhysioFluxChart />

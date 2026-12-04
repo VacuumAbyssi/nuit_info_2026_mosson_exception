@@ -1,13 +1,25 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
 import { useAlertStore } from '@/stores/alerts'
+import { useMissionStore } from '@/stores/missionStore'
 
 const alertStore = useAlertStore()
+const missionStore = useMissionStore()
 const pulseGradId = useId()
 const vigGradId = useId()
 
+const currentHeartRate = computed(
+  () => missionStore.telemetry?.heartRate ?? alertStore.heartRateBpm,
+)
+const currentVigilance = computed(
+  () => missionStore.telemetry?.vigilance ?? alertStore.vigilancePct,
+)
+
 const pulseSeries = computed(() => {
-  const cur = alertStore.heartRateBpm
+  if (missionStore.telemetryHistory.length >= 2) {
+    return missionStore.telemetryHistory.slice(-24).map((pt) => pt.heartRate)
+  }
+  const cur = currentHeartRate.value
   const base = [108, 112, 110, 115, 117, 114, 119, 116, 121, 118]
   if (cur > 155) {
     return [116, 121, 128, 134, 142, 148, 155, 160, cur - 2, cur]
@@ -16,7 +28,10 @@ const pulseSeries = computed(() => {
 })
 
 const vigilanceSeries = computed(() => {
-  const cur = alertStore.vigilancePct
+  if (missionStore.telemetryHistory.length >= 2) {
+    return missionStore.telemetryHistory.slice(-24).map((pt) => pt.vigilance)
+  }
+  const cur = currentVigilance.value
   const base = [88, 86, 87, 85, 84, 86, 83, 84, 83, 82]
   if (cur < 40) {
     return [82, 76, 68, 61, 54, 48, 41, 36, cur + 3, cur]
@@ -65,7 +80,7 @@ const vigilanceCurve = computed(() => buildCurve(vigilanceSeries.value, 0, 100))
 
 // Threshold line at 155 bpm on [70..180] scale => y = 100 - 10 - ((155-70)/110)*80 = 28.18
 const thresholdY = 28.2
-const isPulseCritical = computed(() => alertStore.heartRateBpm > 155)
+const isPulseCritical = computed(() => currentHeartRate.value > 155)
 const pulseStroke = computed(() => (isPulseCritical.value ? '#e11d48' : '#059669'))
 </script>
 
@@ -73,15 +88,23 @@ const pulseStroke = computed(() => (isPulseCritical.value ? '#e11d48' : '#059669
   <div>
     <div class="mb-2 flex items-center justify-between text-[10px] font-semibold">
       <div class="flex items-center gap-3">
-        <span :class="['flex items-center gap-1', isPulseCritical ? 'text-rose-700' : 'text-emerald-700']">
+        <span
+          :class="[
+            'flex items-center gap-1',
+            isPulseCritical ? 'text-rose-700' : 'text-emerald-700',
+          ]"
+        >
           <span
-            :class="['inline-block h-2 w-2 rounded-full', isPulseCritical ? 'bg-rose-600' : 'bg-emerald-600']"
+            :class="[
+              'inline-block h-2 w-2 rounded-full',
+              isPulseCritical ? 'bg-rose-600' : 'bg-emerald-600',
+            ]"
           />
-          Pouls <b class="font-mono">{{ alertStore.heartRateBpm }} bpm</b>
+          Pouls <b class="font-mono">{{ currentHeartRate }} bpm</b>
         </span>
         <span class="flex items-center gap-1 text-sky-700">
           <span class="inline-block h-2 w-2 rounded-full bg-sky-600" />
-          Vigilance <b class="font-mono">{{ alertStore.vigilancePct }}%</b>
+          Vigilance <b class="font-mono">{{ currentVigilance }}%</b>
         </span>
       </div>
       <span class="font-mono text-[9px] text-rose-600">Seuil 155 bpm</span>
@@ -102,8 +125,24 @@ const pulseStroke = computed(() => (isPulseCritical.value ? '#e11d48' : '#059669
 
         <rect x="0" y="0" width="300" :height="thresholdY" fill="rgba(225,29,72,0.05)" />
 
-        <line x1="0" y1="50" x2="300" y2="50" stroke="#e2e8f0" stroke-dasharray="3 3" stroke-width="1" />
-        <line x1="0" y1="75" x2="300" y2="75" stroke="#e2e8f0" stroke-dasharray="3 3" stroke-width="1" />
+        <line
+          x1="0"
+          y1="50"
+          x2="300"
+          y2="50"
+          stroke="#e2e8f0"
+          stroke-dasharray="3 3"
+          stroke-width="1"
+        />
+        <line
+          x1="0"
+          y1="75"
+          x2="300"
+          y2="75"
+          stroke="#e2e8f0"
+          stroke-dasharray="3 3"
+          stroke-width="1"
+        />
         <line
           x1="0"
           :y1="thresholdY"
@@ -132,9 +171,28 @@ const pulseStroke = computed(() => (isPulseCritical.value ? '#e11d48' : '#059669
           stroke-linecap="round"
         />
 
-        <circle :cx="vigilanceCurve.last.x" :cy="vigilanceCurve.last.y" r="3" fill="#0284c7" stroke="#fff" stroke-width="1" />
-        <circle :cx="pulseCurve.last.x" :cy="pulseCurve.last.y" r="6" :fill="isPulseCritical ? 'rgba(225,29,72,0.22)' : 'rgba(5,150,105,0.22)'" />
-        <circle :cx="pulseCurve.last.x" :cy="pulseCurve.last.y" r="3.2" :fill="pulseStroke" stroke="#fff" stroke-width="1.2" />
+        <circle
+          :cx="vigilanceCurve.last.x"
+          :cy="vigilanceCurve.last.y"
+          r="3"
+          fill="#0284c7"
+          stroke="#fff"
+          stroke-width="1"
+        />
+        <circle
+          :cx="pulseCurve.last.x"
+          :cy="pulseCurve.last.y"
+          r="6"
+          :fill="isPulseCritical ? 'rgba(225,29,72,0.22)' : 'rgba(5,150,105,0.22)'"
+        />
+        <circle
+          :cx="pulseCurve.last.x"
+          :cy="pulseCurve.last.y"
+          r="3.2"
+          :fill="pulseStroke"
+          stroke="#fff"
+          stroke-width="1.2"
+        />
       </svg>
 
       <div class="mt-1 flex justify-between font-mono text-[9px] text-slate-400">

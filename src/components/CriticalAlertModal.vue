@@ -18,10 +18,7 @@ onBeforeUnmount(() => {
     v-if="alertStore.activeAlert"
     role="alertdialog"
     aria-modal="true"
-    :class="[
-      'fixed inset-0 z-50 overflow-y-auto',
-      isStorm ? 'bg-amber-50' : 'bg-rose-50',
-    ]"
+    :class="['fixed inset-0 z-50 overflow-y-auto', isStorm ? 'bg-amber-50' : 'bg-rose-50']"
   >
     <div :class="['mx-auto min-h-screen max-w-[430px]', isStorm ? 'bg-amber-50' : 'bg-rose-50']">
       <div
@@ -76,10 +73,7 @@ onBeforeUnmount(() => {
         ]"
       >
         <div
-          :class="[
-            'mb-5 flex items-center gap-3',
-            isStorm ? 'text-amber-700' : 'text-rose-700',
-          ]"
+          :class="['mb-5 flex items-center gap-3', isStorm ? 'text-amber-700' : 'text-rose-700']"
         >
           <AppIcon name="alert" class="h-9 w-9 shrink-0" />
           <div>
@@ -100,19 +94,11 @@ onBeforeUnmount(() => {
               {{ label }}
             </span>
             <strong
-              :class="[
-                'block font-mono text-xl',
-                isStorm ? 'text-amber-900' : 'text-rose-700',
-              ]"
+              :class="['block font-mono text-xl', isStorm ? 'text-amber-900' : 'text-rose-700']"
             >
               {{ value }}
             </strong>
-            <span
-              :class="[
-                'text-[9px] font-bold',
-                isStorm ? 'text-amber-800' : 'text-rose-700',
-              ]"
-            >
+            <span :class="['text-[9px] font-bold', isStorm ? 'text-amber-800' : 'text-rose-700']">
               {{ statusText }}
             </span>
           </div>

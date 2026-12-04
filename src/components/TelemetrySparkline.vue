@@ -20,29 +20,7 @@ const props = withDefaults(
   },
 )
 
-const points = computed(() => {
-  if (props.values && props.values.length >= 2) {
-    const slice = props.values.slice(-24)
-    const minVal = props.min ?? Math.min(...slice)
-    const maxVal = props.max ?? Math.max(...slice)
-    const range = Math.max(1, maxVal - minVal)
-    const stepX = 120 / (slice.length - 1)
-
-    return slice
-      .map((val, idx) => {
-        const clamped = Math.max(minVal, Math.min(maxVal, val))
-        const normalized = (clamped - minVal) / range
-        const x = Number((idx * stepX).toFixed(1))
-        const y = Number((35 - normalized * 30).toFixed(1))
-        return `${x},${y}`
-      })
-      .join(' ')
-  }
-
-  return props.critical
-    ? '0,34 12,31 24,35 36,22 48,25 60,11 72,18 84,6 96,14 108,3 120,8'
-    : '0,27 12,24 24,26 36,20 48,22 60,14 72,18 84,12 96,16 108,9 120,12'
-})
+const gradientId = useId()
 
 const resolvedTone = computed(() => {
   if (props.critical) return 'rose'
@@ -65,7 +43,7 @@ const palette = computed(() => {
 })
 
 const series = computed(() => {
-  if (props.values && props.values.length >= 2) return props.values
+  if (props.values && props.values.length >= 2) return props.values.slice(-24)
   return props.critical
     ? [32, 38, 35, 52, 49, 68, 61, 79, 73, 91, 86]
     : [38, 44, 41, 52, 48, 60, 55, 64, 59, 69, 66]
@@ -124,8 +102,24 @@ const lastPoint = computed(() => coords.value[coords.value.length - 1] ?? { x: 1
       </linearGradient>
     </defs>
 
-    <line x1="0" y1="14" x2="140" y2="14" stroke="#e2e8f0" stroke-dasharray="2 3" stroke-width="0.8" />
-    <line x1="0" y1="29" x2="140" y2="29" stroke="#e2e8f0" stroke-dasharray="2 3" stroke-width="0.8" />
+    <line
+      x1="0"
+      y1="14"
+      x2="140"
+      y2="14"
+      stroke="#e2e8f0"
+      stroke-dasharray="2 3"
+      stroke-width="0.8"
+    />
+    <line
+      x1="0"
+      y1="29"
+      x2="140"
+      y2="29"
+      stroke="#e2e8f0"
+      stroke-dasharray="2 3"
+      stroke-width="0.8"
+    />
 
     <path :d="areaPath" :fill="`url(#${gradientId})`" />
     <path

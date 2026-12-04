@@ -1,8 +1,11 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { useMissionStore } from '@/stores/missionStore'
+import { useNavigationStore } from '@/stores/navigation'
+import type { HqOrder, TelemetryData } from '@/types/mission'
 import { startAlertSiren, stopAlertSiren } from '@/utils/alertAudio'
 
-export type AlertCategory = 'vitals' | 'storm' | 'disaster' | 'sos'
+export type AlertCategory = 'vitals' | 'storm' | 'disaster' | 'sos' | 'hq_order'
 
 export interface CriticalAlert {
   id: number
@@ -25,6 +28,9 @@ export interface MissionEventItem {
 }
 
 export const useAlertStore = defineStore('alerts', () => {
+  const missionStore = useMissionStore()
+  const navigationStore = useNavigationStore()
+
   const heartRateBpm = ref(118)
   const vigilancePct = ref(82)
   const speedKmh = ref(3.8)
@@ -88,7 +94,14 @@ export const useAlertStore = defineStore('alerts', () => {
     }
   }
 
-  function triggerVitalsAlert(customBpm?: number, customVigilance?: number) {
+  function syncFromTelemetry(point: TelemetryData) {
+    heartRateBpm.value = point.heartRate
+    vigilancePct.value = point.vigilance
+    speedKmh.value = point.speed
+    visorBatteryPct.value = point.visorBattery
+  }
+
+  function triggerVitalsAlert(customBpm?: number, customVigilance?: number, broadcast = true) {
     if (typeof customBpm === 'number') heartRateBpm.value = customBpm
     if (typeof customVigilance === 'number') vigilancePct.value = customVigilance
 
@@ -109,9 +122,20 @@ export const useAlertStore = defineStore('alerts', () => {
       etaText: 'ETA : 04 MIN',
       confirmLabel: 'CONFIRMER ARRÊT & PRISE D’EAU',
     })
+
+    if (broadcast) {
+      const [lat, lng] = navigationStore.userCoords
+      void missionStore.sendAlert({
+        type: 'heatstroke',
+        severity: 'critical',
+        message: `Dépassement de seuil physiologique détecté (Pouls ${bpm} bpm · Vigilance ${vig}%).`,
+        lat,
+        lng,
+      })
+    }
   }
 
-  function triggerStormAlert(windKmh: number, stormRiskPct: number) {
+  function triggerStormAlert(windKmh: number, stormRiskPct: number, broadcast = true) {
     logEvent('Orage / Tempête', `Vent ${windKmh} km/h · Risque ${stormRiskPct}%`, 'amber')
 
     presentAlert({
@@ -128,10 +152,22 @@ export const useAlertStore = defineStore('alerts', () => {
       etaText: 'IMPACT ESTIMÉ : < 10 MIN',
       confirmLabel: 'CONFIRMER MISE À L’ABRI',
     })
+
+    if (broadcast) {
+      const [lat, lng] = navigationStore.userCoords
+      void missionStore.sendAlert({
+        type: 'storm',
+        severity: 'warning',
+        message: `Orage de sable imminent (Vent ${windKmh} km/h · Risque ${stormRiskPct}%).`,
+        lat,
+        lng,
+      })
+    }
   }
 
   function triggerDisasterAlert(
     disasterType = 'CRUE ÉCLAIR & SÉISME SECTEUR KUISEB',
+    broadcast = true,
   ) {
     logEvent('Catastrophe naturelle', disasterType, 'rose')
 
@@ -145,13 +181,24 @@ export const useAlertStore = defineStore('alerts', () => {
         ['Zone sûre', 'HÉLISURFACE', 'POINT HAUT'],
       ],
       orderText:
-        'QUITTEZ LE LIT DE L’OUED IMMEDIATEMENT. REJOIGNEZ L’HÉLISURFACE SUR LE PLATEAU NORD.',
+        'QUITTEZ LE LIT DE L’OUED IMMÉDIATEMENT. REJOIGNEZ L’HÉLISURFACE SUR LE PLATEAU NORD.',
       etaText: 'BALISE D’ÉVACUATION ACTIVÉE',
       confirmLabel: 'CONFIRMER ÉVACUATION EN COURS',
     })
+
+    if (broadcast) {
+      const [lat, lng] = navigationStore.userCoords
+      void missionStore.sendAlert({
+        type: 'sos',
+        severity: 'critical',
+        message: `Catastrophe naturelle : ${disasterType}`,
+        lat,
+        lng,
+      })
+    }
   }
 
-  function triggerSosAlert() {
+  function triggerSosAlert(broadcast = true) {
     logEvent('SOS Explorateur', 'Rappel d’urgence robot QrX16', 'rose')
 
     presentAlert({
@@ -167,9 +214,52 @@ export const useAlertStore = defineStore('alerts', () => {
       etaText: 'ETA : 02 MIN',
       confirmLabel: 'ACQUITTER L’ALERTE SOS',
     })
+
+    if (broadcast) {
+      const [lat, lng] = navigationStore.userCoords
+      void missionStore.sendAlert({
+        type: 'sos',
+        severity: 'critical',
+        message: 'SOS déclenché par l’Explorateur — rappel urgent du robot mule QrX16.',
+        lat,
+        lng,
+      })
+    }
   }
 
-  function updateVitals(next: Partial<{ heartRateBpm: number; vigilancePct: number; visorBatteryPct: number }>) {
+  function triggerHqOrderAlert(order: HqOrder) {
+    const titleByAction = {
+      pause: 'PAUSE HYDRATATION ORDONNÉE',
+      recall_qrx16: 'RAPPEL ROBOT MULE QrX16',
+      return_base: 'ÉVACUATION / RETOUR CAMP',
+    } as const
+
+    const etaByAction = {
+      pause: 'ARRÊT IMMÉDIAT REQUIS',
+      recall_qrx16: 'ETA QrX16 : 04 MIN',
+      return_base: 'CAP CAMP DE BASE ACTIVÉ',
+    } as const
+
+    logEvent('Ordre QG Star Command', order.message, 'rose')
+
+    presentAlert({
+      category: 'hq_order',
+      badge: 'ORDRE PRIORITAIRE STAR COMMAND',
+      title: titleByAction[order.action],
+      subtitle: 'TÉLÉ-ASSISTANCE P2P WEBRTC',
+      metrics: [
+        ['Pouls', `${heartRateBpm.value}`, 'BPM · SURVEILLANCE'],
+        ['Vigilance', `${vigilancePct.value}%`, 'NIVEAU VISOR'],
+      ],
+      orderText: order.message,
+      etaText: etaByAction[order.action],
+      confirmLabel: 'CONFIRMER RÉCEPTION DE L’ORDRE',
+    })
+  }
+
+  function updateVitals(
+    next: Partial<{ heartRateBpm: number; vigilancePct: number; visorBatteryPct: number }>,
+  ) {
     if (typeof next.heartRateBpm === 'number') heartRateBpm.value = next.heartRateBpm
     if (typeof next.vigilancePct === 'number') vigilancePct.value = next.vigilancePct
     if (typeof next.visorBatteryPct === 'number') visorBatteryPct.value = next.visorBatteryPct
@@ -188,14 +278,28 @@ export const useAlertStore = defineStore('alerts', () => {
     }
   }
 
-  function acknowledgeAlert() {
+  async function acknowledgeAlert() {
     if (activeAlert.value?.category === 'vitals') {
       heartRateBpm.value = 118
       vigilancePct.value = 82
       if (visorBatteryPct.value < 15) visorBatteryPct.value = 76
     }
+
     stopAlertSiren()
     activeAlert.value = null
+
+    const unackedCritical = missionStore.unacknowledgedAlerts.filter(
+      (alert) => alert.severity === 'critical',
+    )
+    for (const alert of unackedCritical) {
+      await missionStore.acknowledgeAlert(alert.id)
+    }
+
+    if (missionStore.activeOrder && missionStore.role === 'explorer') {
+      const action = missionStore.activeOrder.action
+      await missionStore.sendMessage(`Explorateur : ordre « ${action} » confirmé.`)
+      missionStore.clearActiveOrder()
+    }
   }
 
   return {
@@ -207,11 +311,14 @@ export const useAlertStore = defineStore('alerts', () => {
     activeAlert,
     soundEnabled,
     eventLog,
+    logEvent,
+    syncFromTelemetry,
     updateVitals,
     triggerVitalsAlert,
     triggerStormAlert,
     triggerDisasterAlert,
     triggerSosAlert,
+    triggerHqOrderAlert,
     toggleSound,
     acknowledgeAlert,
   }

@@ -111,10 +111,15 @@ export const useNavigationStore = defineStore('navigation', () => {
     status: 'loading' | 'live' | 'fallback',
     remoteTraveledMeters: number,
   ) {
+    const moved = calculateDistanceMeters(userCoords.value, coords)
     userCoords.value = [coords[0], coords[1]]
     gpsStatus.value = status
     traveledMeters.value = remoteTraveledMeters
     lastTrackedCoords.value = [coords[0], coords[1]]
+
+    if (destination.value && (routePath.value.length < 2 || moved >= 15)) {
+      void computeOptimizedRoute(coords, destination.value.coords)
+    }
   }
 
   function setDestination(next: DestinationPoint) {
@@ -124,6 +129,7 @@ export const useNavigationStore = defineStore('navigation', () => {
     }
     destinationOriginCoords.value = [...userCoords.value]
     legStartTraveledMeters.value = traveledMeters.value
+    void computeOptimizedRoute(userCoords.value, next.coords)
   }
 
   function applyRemoteDestination(next: DestinationPoint | null) {

@@ -1,13 +1,7 @@
 export type MarkerTone = 'emerald' | 'sky' | 'amber' | 'slate' | 'rose'
 
 export type DesertPointKind =
-  | 'explorer'
-  | 'water'
-  | 'food'
-  | 'shelter'
-  | 'camp'
-  | 'robot'
-  | 'beacon'
+  'explorer' | 'water' | 'food' | 'shelter' | 'camp' | 'robot' | 'beacon'
 
 export interface TacticalMapPoint {
   id: string

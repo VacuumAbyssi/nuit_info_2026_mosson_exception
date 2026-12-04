@@ -6,10 +6,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import ChatComposer from '@/components/ChatComposer.vue'
 import ChatMessage from '@/components/ChatMessage.vue'
-import InventoryManager from '@/components/InventoryManager.vue'
 import PhysioFluxChart from '@/components/PhysioFluxChart.vue'
 import PriorityCommand from '@/components/PriorityCommand.vue'
 import TacticalMap from '@/components/TacticalMap.vue'
+import VitalGauge from '@/components/VitalGauge.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
 import { useAlertStore } from '@/stores/alerts'
 import { useChatStore } from '@/stores/chat'
@@ -76,6 +76,16 @@ watch(
   },
 )
 
+watch(
+  () => missionStore.telemetry,
+  (point) => {
+    if (point) {
+      alertStore.syncFromTelemetry(point)
+    }
+  },
+  { immediate: true },
+)
+
 onBeforeUnmount(() => {
   if (clockTimer !== null) {
     clearInterval(clockTimer)
@@ -83,21 +93,18 @@ onBeforeUnmount(() => {
   }
 })
 
-const activeRoomId = computed(() => missionStore.roomId || resolveRouteRoomId() || DEFAULT_ROOM_ID)
+const activeRoomId = computed(() => resolveRouteRoomId() || missionStore.roomId || DEFAULT_ROOM_ID)
 
-const hasCriticalAlert = computed(() =>
-  missionStore.unacknowledgedAlerts.some((alert) => alert.severity === 'critical'),
+const hasCriticalAlert = computed(
+  () =>
+    missionStore.unacknowledgedAlerts.some((alert) => alert.severity === 'critical') ||
+    alertStore.activeAlert !== null,
 )
 
-const heartRate = computed(() => missionStore.telemetry?.heartRate ?? 118)
-const vigilance = computed(() => missionStore.telemetry?.vigilance ?? 82)
-const isCriticalVitals = computed(() => heartRate.value > 155 || vigilance.value < 40)
-
-const heartRateHistory = computed(() =>
-  missionStore.telemetryHistory.map((point) => point.heartRate),
-)
-const vigilanceHistory = computed(() =>
-  missionStore.telemetryHistory.map((point) => point.vigilance),
+const heartRate = computed(() => missionStore.telemetry?.heartRate ?? alertStore.heartRateBpm)
+const vigilance = computed(() => missionStore.telemetry?.vigilance ?? alertStore.vigilancePct)
+const isCriticalVitals = computed(
+  () => heartRate.value > 155 || vigilance.value < 40 || alertStore.hasVitalAnomaly,
 )
 
 const waterPct = computed(() => missionStore.telemetry?.waterLevel ?? 70)
@@ -120,12 +127,26 @@ const envMetrics = computed(() => {
   ] as const
 })
 
+const sortedAlerts = computed(() => [...missionStore.alerts].reverse())
+
 const eventToneColors = {
   rose: 'border-rose-400',
   amber: 'border-amber-400',
   sky: 'border-sky-400',
   emerald: 'border-emerald-400',
 } as const
+
+function focusAlertOnMap(alert: MissionAlert) {
+  if (alert.lat !== undefined && alert.lng !== undefined) {
+    tacticalMapRef.value?.focusCoords([alert.lat, alert.lng], 16)
+  }
+}
+
+async function triggerOrder(action: HqOrderAction, message: string) {
+  await missionStore.sendHqOrder(action, message)
+  alertStore.logEvent(`Ordre QG (${action})`, message, action === 'return_base' ? 'rose' : 'sky')
+  lastOrderFeedback.value = `Ordre « ${action} » transmis à ${formatEventTime(Date.now())}`
+}
 </script>
 
 <template>
@@ -140,19 +161,38 @@ const eventToneColors = {
         STAR COMMAND // SUPERVISION MISSION {{ activeRoomId }}
       </h1>
       <div class="flex items-center gap-3 text-[11px] font-bold">
-        <span class="rounded-full bg-sky-50 px-2.5 py-1 font-mono text-[10px] text-sky-700">
-          WebRTC · 28 ms
+        <span
+          :class="[
+            'rounded-full px-2.5 py-1 font-mono text-[10px]',
+            missionStore.status === 'connected'
+              ? 'bg-sky-50 text-sky-700'
+              : 'bg-amber-50 text-amber-700',
+          ]"
+        >
+          {{
+            missionStore.status === 'connected'
+              ? `WebRTC · ${missionStore.peerCount} pair(s)`
+              : 'WebRTC · en attente'
+          }}
         </span>
         <span
           :class="[
             'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px]',
-            alertStore.hasVitalAnomaly || alertStore.activeAlert
+            hasCriticalAlert || isCriticalVitals
               ? 'bg-rose-50 text-rose-700'
-              : 'bg-emerald-50 text-emerald-700',
+              : missionStore.status === 'connected'
+                ? 'bg-emerald-50 text-emerald-700'
+                : 'bg-amber-50 text-amber-700',
           ]"
         >
           <span class="status-dot" />
-          {{ alertStore.activeAlert ? 'ALERTE ACTIVE' : 'NOMINAL' }}
+          {{
+            hasCriticalAlert || isCriticalVitals
+              ? 'ALERTE CRITIQUE'
+              : missionStore.status === 'connected'
+                ? 'MISSION NOMINALE'
+                : 'EN ATTENTE'
+          }}
         </span>
         <span class="font-mono">{{ clockLabel }}</span>
       </div>
@@ -216,12 +256,10 @@ const eventToneColors = {
             <span
               :class="[
                 'rounded-md px-2 py-1 text-[10px] font-extrabold',
-                alertStore.hasVitalAnomaly
-                  ? 'bg-rose-50 text-rose-700'
-                  : 'bg-emerald-50 text-emerald-700',
+                isCriticalVitals ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50 text-emerald-700',
               ]"
             >
-              {{ alertStore.hasVitalAnomaly ? 'CRITIQUE' : 'NOMINAL' }}
+              {{ isCriticalVitals ? 'CRITIQUE' : 'NOMINAL' }}
             </span>
           </div>
 
@@ -229,22 +267,19 @@ const eventToneColors = {
             <div
               :class="[
                 'rounded-lg p-3',
-                alertStore.heartRateBpm > 155 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50',
+                heartRate > 155 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50',
               ]"
             >
               <span class="tech-label">Pouls</span>
               <strong class="block font-mono text-2xl">
-                {{ alertStore.heartRateBpm }} <small class="text-xs">bpm</small>
+                {{ heartRate }} <small class="text-xs">bpm</small>
               </strong>
             </div>
             <div
-              :class="[
-                'rounded-lg p-3',
-                alertStore.vigilancePct < 40 ? 'bg-rose-50 text-rose-700' : 'bg-sky-50',
-              ]"
+              :class="['rounded-lg p-3', vigilance < 40 ? 'bg-rose-50 text-rose-700' : 'bg-sky-50']"
             >
               <span class="tech-label">Vigilance</span>
-              <strong class="block font-mono text-2xl">{{ alertStore.vigilancePct }}%</strong>
+              <strong class="block font-mono text-2xl">{{ vigilance }}%</strong>
             </div>
           </div>
 
@@ -259,20 +294,28 @@ const eventToneColors = {
             label="Eau"
             :value="`${waterLiters} L / 6 L`"
             :pct="waterPct"
-            tone="sky"
+            :tone="waterPct <= 25 ? 'rose' : 'sky'"
             icon="droplet"
           />
-          <VitalGauge label="Nourriture" :value="`${foodPacks} / 4`" :pct="foodPct" icon="food" />
+          <VitalGauge
+            label="Nourriture"
+            :value="`${foodPacks} / 4`"
+            :pct="foodPct"
+            :tone="foodPct <= 25 ? 'rose' : 'emerald'"
+            icon="food"
+          />
           <VitalGauge
             label="Batterie"
             :value="`${globalBatteryPct} %`"
             :pct="globalBatteryPct"
+            :tone="globalBatteryPct <= 20 ? 'rose' : 'emerald'"
             icon="battery"
           />
           <VitalGauge
             label="Batterie Visor"
             :value="`${visorBatteryPct} %`"
             :pct="visorBatteryPct"
+            :tone="visorBatteryPct <= 15 ? 'rose' : 'emerald'"
             icon="glasses"
           />
         </AppPanel>
@@ -314,83 +357,102 @@ const eventToneColors = {
 
       <div class="space-y-3 overflow-y-auto">
         <AppPanel class="p-4">
-          <span class="tech-label">Journal mission</span>
-          <h2 class="mb-3 font-bold">Événements &amp; alertes</h2>
-          <div class="max-h-44 space-y-1 overflow-y-auto">
-            <div
-              v-for="ev in alertStore.eventLog"
-              :key="ev.id"
-              :class="['flex gap-3 border-l-2 py-1.5 pl-3', eventToneColors[ev.tone]]"
-            >
-              <span class="font-mono text-[10px]">{{ ev.time }}</span>
-              <div>
-                <b class="block text-[10px]">{{ ev.title }}</b>
-                <span class="text-[10px] text-slate-500">{{ ev.desc }}</span>
-              </div>
+          <div class="mb-3 flex items-center justify-between">
+            <div>
+              <span class="tech-label">Journal mission (P2P)</span>
+              <h2 class="font-bold">Alertes P2P ({{ missionStore.alerts.length }})</h2>
             </div>
           </div>
 
-          <p v-if="sortedAlerts.length === 0" class="text-xs text-slate-500">
+          <p v-if="sortedAlerts.length === 0" class="mb-3 text-xs text-slate-500">
             Aucune alerte reçue sur la room {{ activeRoomId }}.
           </p>
 
-          <div
-            v-for="alert in sortedAlerts"
-            :key="alert.id"
-            :class="[
-              'mb-2 flex items-start justify-between gap-2 border-l-2 py-2 pl-3 last:mb-0',
-              alert.severity === 'critical'
-                ? 'border-rose-500 bg-rose-50/40'
-                : 'border-amber-500 bg-amber-50/30',
-            ]"
-          >
-            <button
-              type="button"
-              class="flex min-w-0 flex-1 gap-3 text-left"
-              @click="focusAlertOnMap(alert)"
+          <div v-else class="mb-3 max-h-40 space-y-2 overflow-y-auto">
+            <div
+              v-for="alert in sortedAlerts"
+              :key="alert.id"
+              :class="[
+                'flex items-start justify-between gap-2 border-l-2 py-2 pl-3',
+                alert.severity === 'critical'
+                  ? 'border-rose-500 bg-rose-50/40'
+                  : 'border-amber-500 bg-amber-50/30',
+              ]"
             >
-              <span class="shrink-0 font-mono text-[10px]">
-                {{ formatEventTime(alert.timestamp) }}
-              </span>
-              <div class="min-w-0">
-                <b class="block text-[10px] uppercase"> {{ alert.type }} · {{ alert.severity }} </b>
-                <span class="block text-[10px] text-slate-600">{{ alert.message }}</span>
-              </div>
-            </button>
+              <button
+                type="button"
+                class="flex min-w-0 flex-1 gap-3 text-left"
+                @click="focusAlertOnMap(alert)"
+              >
+                <span class="shrink-0 font-mono text-[10px]">
+                  {{ formatEventTime(alert.timestamp) }}
+                </span>
+                <div class="min-w-0">
+                  <b class="block text-[10px] uppercase">
+                    {{ alert.type }} · {{ alert.severity }}
+                  </b>
+                  <span class="block text-[10px] text-slate-600">{{ alert.message }}</span>
+                </div>
+              </button>
 
-            <button
-              v-if="!alert.acknowledged"
-              type="button"
-              class="shrink-0 rounded border border-slate-300 bg-white px-2 py-1 text-[9px] font-bold text-slate-700 hover:border-emerald-600 hover:text-emerald-700"
-              @click="missionStore.acknowledgeAlert(alert.id)"
-            >
-              Acquitter
-            </button>
-            <span v-else class="shrink-0 text-[9px] font-bold text-emerald-700">OK</span>
+              <button
+                v-if="!alert.acknowledged"
+                type="button"
+                class="shrink-0 rounded border border-slate-300 bg-white px-2 py-1 text-[9px] font-bold text-slate-700 hover:border-emerald-600 hover:text-emerald-700"
+                @click="missionStore.acknowledgeAlert(alert.id)"
+              >
+                Acquitter
+              </button>
+              <span v-else class="shrink-0 text-[9px] font-bold text-emerald-700">OK</span>
+            </div>
+          </div>
+
+          <div class="border-t border-slate-100 pt-2">
+            <span class="tech-label mb-1.5 block">Historique événements</span>
+            <div class="max-h-32 space-y-1 overflow-y-auto">
+              <div
+                v-for="ev in alertStore.eventLog"
+                :key="ev.id"
+                :class="['flex gap-3 border-l-2 py-1 pl-3', eventToneColors[ev.tone]]"
+              >
+                <span class="font-mono text-[10px]">{{ ev.time }}</span>
+                <div>
+                  <b class="block text-[10px]">{{ ev.title }}</b>
+                  <span class="text-[10px] text-slate-500">{{ ev.desc }}</span>
+                </div>
+              </div>
+            </div>
           </div>
         </AppPanel>
 
         <AppPanel class="p-4">
-          <span class="tech-label">Actions immédiates</span>
-          <h2 class="mb-3 font-bold">Ordres &amp; déclencheurs</h2>
+          <span class="tech-label">Actions immédiates (P2P)</span>
+          <h2 class="mb-3 font-bold">Ordres prioritaires</h2>
           <div class="space-y-2">
             <PriorityCommand
               tone="amber"
               icon="droplet"
-              text="ALERTE ORAGE / PAUSE ABRI"
-              @click="weatherStore.toggleStormSimulation()"
+              text="ORDONNER PAUSE HYDRATATION / ABRI"
+              @click="triggerOrder('pause', 'ARRÊT IMMÉDIAT À L’OMBRE — PRISE D’EAU OBLIGATOIRE.')"
             />
             <PriorityCommand
               tone="sky"
-              icon="activity"
-              text="ALERTE SIGNES VITAUX CRITIQUES"
-              @click="alertStore.triggerVitalsAlert(166, 30)"
+              icon="robot"
+              text="ENVOYER ROBOT MULE QrX16"
+              @click="
+                triggerOrder(
+                  'recall_qrx16',
+                  'ROBOT QrX16 EN ROUTE VERS VOTRE POSITION AVEC EAU FRAÎCHE.',
+                )
+              "
             />
             <PriorityCommand
               tone="rose"
               icon="alert"
-              text="DÉCLENCHER ÉVACUATION / CATASTROPHE"
-              @click="alertStore.triggerDisasterAlert()"
+              text="DÉCLENCHER ÉVACUATION / RETOUR CAMP"
+              @click="
+                triggerOrder('return_base', 'ORDRE PRIORITAIRE : RETOUR IMMÉDIAT AU CAMP DE BASE.')
+              "
             />
           </div>
           <p v-if="lastOrderFeedback" class="mt-2 font-mono text-[10px] font-bold text-sky-700">

@@ -53,7 +53,7 @@ npm run format
 
 ```text
 src/
-├── App.vue                         # Racine : <RouterView /> + widget flottant <QgChatWidget />
+├── App.vue                         # Racine : <RouterView />, <QgChatWidget />, <ResourceEmptyPopup /> & <CriticalAlertModal />
 ├── main.ts                         # Montage Vue + Pinia + Router + CSS global
 ├── assets/
 │   └── main.css                    # Polices (Space Grotesk, JetBrains Mono), Tailwind v4 & classes tactiques
@@ -65,14 +65,17 @@ src/
 ├── services/
 │   ├── p2pService.ts               # Wrapper @trystero-p2p/mqtt (7 canaux WebRTC typés + STUN/TURN)
 │   └── storageService.ts           # Persistance IndexedDB (idb-keyval) par roomId avec debounce 300 ms
+├── utils/
+│   └── alertAudio.ts               # Sirène WebAudio (880/660 Hz) & pilotage vibreur pour alertes critiques
 ├── data/
 │   ├── chatSuggestions.ts          # Suggestions rapides du chat QG
-│   └── mapMarkers.ts               # Points de survie désert, tracé, zone danger, Haversine, cap & ETA
+│   └── mapMarkers.ts               # Points de survie désert, tracé optimisé désert, Haversine, cap & ETA
 ├── stores/
+│   ├── alerts.ts                   # Store alertes critiques (vitaux, orage, catastrophe, SOS, ordres QG) synchronisé P2P
 │   ├── missionStore.ts             # Store principal P2P + Local-First (télémétrie, alertes, ordres, check-list, chat, carte)
 │   ├── chat.ts                     # Projection UI du chat QG synchronisé via missionStore
-│   ├── inventory.ts                # Inventaire interactif eau & rations (localStorage + sync P2P via ExplorerView)
-│   ├── navigation.ts               # Position GPS, distance parcourue/restante, cap, ETA & destination
+│   ├── inventory.ts                # Inventaire interactif eau & rations + seuils manque/épuisement (localStorage + P2P)
+│   ├── navigation.ts               # Position GPS, routage OSRM + courbe désert, distance, cap, ETA & destination
 │   └── weather.ts                  # Météo Open-Meteo + prévisions 3 jours + score de risque
 ├── views/
 │   ├── PortalView.vue              # Accueil / Portail (code salle P2P, lien partageable, aperçu QR, accès modes)
@@ -87,20 +90,22 @@ src/
     ├── BottomNav.vue               # Barre de navigation basse des 4 onglets Explorateur
     ├── ChatComposer.vue            # Zone d’écriture + barre de suggestions rapides
     ├── ChatMessage.vue             # Bulle de message (QG / VOUS / EXPLORATEUR)
-    ├── CriticalAlertModal.vue      # Modale plein écran d’alerte critique (WebAudio 880 Hz + vibreur + acquittement)
+    ├── CriticalAlertModal.vue      # Modale globale d’alerte critique (vitaux, orage, catastrophe, SOS, ordre QG + sirène)
     ├── InventoryManager.vue        # Gestionnaire interactif d’eau, rations et affichage batteries
+    ├── PhysioFluxChart.vue         # Graphique SVG combiné Pouls / Vigilance alimenté par le flux P2P
     ├── PriorityCommand.vue         # Bouton d’ordre prioritaire pour le QG
     ├── QgChatWidget.vue            # Bouton flottant + fenêtre de chat QG (vues Explorateur)
     ├── QrCodeBox.vue               # Aperçu visuel déterministe du code de salle P2P
+    ├── ResourceEmptyPopup.vue      # Popup d’alerte lorsque l’eau ou les rations passent ≤ 25% ou à 0
     ├── StatusHeader.vue            # En-tête mobile sticky + bandeau statut / alertes / ordre QG
-    ├── TacticalMap.vue             # Carte interactive OpenStreetMap (Leaflet) + GPS réel + repères/destinations P2P
-    ├── TelemetrySparkline.vue      # Courbe SVG dynamique pour pouls / vigilance / vitesse / batterie
+    ├── TacticalMap.vue             # Carte interactive OpenStreetMap (Leaflet) + routage OSRM + repères/destinations P2P
+    ├── TelemetrySparkline.vue      # Courbe SVG lissée avec dégradé pour pouls / vigilance / vitesse / batterie
     ├── VitalGauge.vue              # Jauge de ressources (eau, rations, batterie, Visor)
     ├── WeatherForecastSection.vue  # Section prévisions météo sur les 3 prochains jours
     └── explorer/
-        ├── CockpitTab.vue          # Onglet Cockpit (aide à la décision, météo, prévisions, InventoryManager, SOS)
+        ├── CockpitTab.vue          # Onglet Cockpit (aide à la décision, météo, orage/catastrophe, InventoryManager, SOS)
         ├── MapTab.vue              # Onglet Carte (TacticalMap + bandeau distance/cap/ETA + destination active)
-        ├── VisorTab.vue            # Onglet Lunettes IoT (Namib-Visor Gen-2 + courbes 60 pts + simulation seuil)
+        ├── VisorTab.vue            # Onglet Lunettes IoT (Namib-Visor Gen-2 + seuils + PhysioFluxChart)
         └── ChecklistTab.vue        # Onglet Check-list & QG (liste cochable P2P + chat synchronisé)
 ```
 
@@ -137,15 +142,16 @@ Simule un viewport mobile (`max-w-[390px]`) avec `StatusHeader` en haut et `Bott
 
 1. **Cockpit (`CockpitTab.vue`)**
    - **Aide à la décision** : score sur 100 (`FAIBLE`, `VIGILANCE` ou `CRITIQUE`) et conseil calculés dynamiquement depuis Open-Meteo ou la simulation d’orage.
-   - **Météo en direct (Open-Meteo)** : air, sol, vent, humidité, actualisation manuelle et bouton **Simuler orage** (émet une alerte `storm` P2P vers le QG).
+   - **Météo en direct (Open-Meteo)** : air, sol, vent, humidité, actualisation manuelle, bouton **Simuler orage** et bouton **Catastrophe** (ouvrent `CriticalAlertModal` avec sirène WebAudio et diffusent l’alerte en P2P vers le QG).
    - **Prévisions 3 jours (`WeatherForecastSection.vue`)** : prévisions `J+1` à `J+3`.
-   - **Inventaire interactif (`InventoryManager.vue` + `useInventoryStore`)** : boutons rapides (`−0.25 L`, `−0.5 L`, `+0.5 L`, `+1 L`, `−0.5`, `−1 ration`, `+1 ration`) et saisie manuelle précise à 2 décimales, persistés localement et **synchronisés en temps réel en P2P vers le QG** via la télémétrie, accompagnés de la jauge **Batterie globale**.
-   - **Bouton fixe `SOS / RAPPEL ROBOT QrX16`** : envoie une alerte critique `sos` géolocalisée en P2P et ouvre `CriticalAlertModal.vue` (bip WebAudio 880 Hz, vibration si supportée, acquittement de toutes les alertes critiques actives).
+   - **Inventaire interactif (`InventoryManager.vue` + `useInventoryStore` + `ResourceEmptyPopup.vue`)** : boutons rapides (`−0.25 L`, `−0.5 L`, `+0.5 L`, `+1 L`, `−0.5`, `−1 ration`, `+1 ration`) et saisie manuelle précise à 2 décimales, popup d’alerte automatique sous `≤ 25 %` ou à `0`, persistés localement et **synchronisés en temps réel en P2P vers le QG** via la télémétrie, accompagnés de la jauge **Batterie globale**.
+   - **Bouton `SOS / RAPPEL ROBOT QrX16`** : envoie une alerte critique `sos` géolocalisée en P2P et ouvre `CriticalAlertModal.vue` (sirène WebAudio 880/660 Hz commutable, vibration, acquittement P2P).
 
 2. **Carte (`MapTab.vue` + `TacticalMap.vue`)**
    - Carte interactive **OpenStreetMap** via **Leaflet** avec échelle métrique et couches séparées (trace GPS persistante `trailLayer` + marqueurs/overlays `tacticalLayer` pour préserver les popups ouverts).
+   - **Itinéraire piéton optimisé (OSRM + courbe désertique de repli)** : calcul automatique d’un tracé optimisé vers la destination active (`navigationStore.routePath`) avec mise à jour temps réel.
    - **Géolocalisation réelle** (`getCurrentPosition` + `watchPosition`) avec repli Namib (`-24.7521, 15.2914`) et synchronisation P2P de la position (`mapState`).
-   - **Points clés de survie désert (`src/data/mapMarkers.ts`)** ancrés à l’origine de mission (eau, vivres, abri, camp, robot QrX16, balise CH2019, zone vipère `220 m`).
+   - **Points clés de survie désert (`src/data/mapMarkers.ts`)** ancrés à l’origine de mission (eau, vivres, abri, camp, robot QrX16, balise CH2019).
    - **Recherche de destination (Nominatim)**, placement par **appui long / clic droit**, et **pose/suppression de repères tactiques partagés en P2P** (`danger`, `eau`, `abri`, `ralliement`).
 
 3. **Lunettes IoT (`VisorTab.vue`)**

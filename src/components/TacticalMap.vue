@@ -239,7 +239,7 @@ function renderTacticalOverlays() {
   markerById.clear()
 
   const center = navigationStore.userCoords
-  const route = buildMissionRoute(center)
+  const route = buildMissionRoute(poiAnchorCoords.value)
 
   L.polyline(route, {
     color: '#0284c7',
@@ -632,9 +632,14 @@ watch(
   { immediate: true, deep: true },
 )
 
-// Redessiner les marqueurs/overlays dès que les marqueurs partagés, alertes ou destination changent
+// Redessiner les marqueurs/overlays dès que les marqueurs partagés, alertes, destination ou tracé changent
 watch(
-  () => [missionStore.mapState.markers, missionStore.alerts, navigationStore.destination],
+  () => [
+    missionStore.mapState.markers,
+    missionStore.alerts,
+    navigationStore.destination,
+    navigationStore.routePath,
+  ],
   () => {
     renderTacticalOverlays()
   },

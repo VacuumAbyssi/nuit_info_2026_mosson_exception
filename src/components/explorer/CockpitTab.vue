@@ -4,14 +4,12 @@ import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import InventoryManager from '@/components/InventoryManager.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
+import { useAlertStore } from '@/stores/alerts'
 import { useMissionStore } from '@/stores/missionStore'
 import { useNavigationStore } from '@/stores/navigation'
 import { useWeatherStore } from '@/stores/weather'
 
-defineEmits<{
-  triggerCritical: []
-}>()
-
+const alertStore = useAlertStore()
 const missionStore = useMissionStore()
 const navigationStore = useNavigationStore()
 const weatherStore = useWeatherStore()
@@ -89,24 +87,10 @@ watch(
   },
   { immediate: true },
 )
-
-function handleToggleStorm() {
-  weatherStore.toggleStormSimulation()
-  if (weatherStore.stormSimulated) {
-    const [lat, lng] = navigationStore.userCoords
-    void missionStore.sendAlert({
-      type: 'storm',
-      severity: 'warning',
-      message: 'Orage de sable imminent détecté sur le secteur explorateur.',
-      lat,
-      lng,
-    })
-  }
-}
 </script>
 
 <template>
-  <div class="space-y-3 p-3 pb-36">
+  <div class="space-y-3 p-3 pb-24">
     <div class="flex items-end justify-between px-1">
       <div>
         <span class="tech-label">
@@ -197,23 +181,41 @@ function handleToggleStorm() {
         <span class="text-xs text-slate-600">
           Risque orage <b>{{ stormRiskLabel }}</b>
         </span>
-        <button
-          type="button"
-          :class="[
-            'min-h-12 rounded-lg border px-3 text-xs font-bold transition',
-            weatherStore.stormSimulated
-              ? 'border-rose-400 bg-rose-50 text-rose-700'
-              : 'border-slate-300 bg-white text-slate-900',
-          ]"
-          @click="handleToggleStorm"
-        >
-          {{ weatherStore.stormSimulated ? 'Revenir météo réelle' : 'Simuler orage' }}
-        </button>
+        <div class="flex gap-1.5">
+          <button
+            type="button"
+            :class="[
+              'min-h-10 rounded-xl border px-3 text-xs font-bold transition',
+              weatherStore.stormSimulated
+                ? 'border-amber-400 bg-amber-50 text-amber-800'
+                : 'border-slate-200 bg-white text-slate-800 hover:border-amber-400',
+            ]"
+            @click="weatherStore.toggleStormSimulation()"
+          >
+            {{ weatherStore.stormSimulated ? 'Fin orage' : 'Simuler orage' }}
+          </button>
+          <button
+            type="button"
+            class="min-h-10 rounded-xl border border-rose-300 bg-rose-50 px-3 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+            @click="alertStore.triggerDisasterAlert()"
+          >
+            Catastrophe
+          </button>
+        </div>
       </div>
     </AppPanel>
 
     <WeatherForecastSection />
 
-    <InventoryManager />
+    <InventoryManager :show-battery="true" />
+
+    <button
+      type="button"
+      class="flex min-h-13 w-full items-center justify-center gap-2 rounded-2xl bg-rose-600 px-4 text-xs font-extrabold tracking-wide text-white shadow-sm transition hover:bg-rose-700"
+      @click="alertStore.triggerSosAlert()"
+    >
+      <AppIcon name="alert" class="h-4 w-4" />
+      SOS / RAPPEL ROBOT QrX16
+    </button>
   </div>
 </template>

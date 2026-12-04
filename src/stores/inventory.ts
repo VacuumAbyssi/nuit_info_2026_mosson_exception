@@ -149,7 +149,6 @@ export const useInventoryStore = defineStore('inventory', () => {
         emptyAlert.value = foodSeverity.value !== 'ok' ? 'food' : null
       }
     }
-    waterLiters.value = round2(clamp(amount, 0, maxWaterLiters.value))
   }
 
   function addWater(amount: number) {
@@ -180,7 +179,6 @@ export const useInventoryStore = defineStore('inventory', () => {
         emptyAlert.value = waterSeverity.value !== 'ok' ? 'water' : null
       }
     }
-    foodRations.value = round2(clamp(amount, 0, maxFoodRations.value))
   }
 
   function addFood(amount: number) {
