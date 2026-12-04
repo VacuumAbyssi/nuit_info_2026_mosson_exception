@@ -3,6 +3,7 @@ export type IconName =
   | 'alert'
   | 'arrow'
   | 'battery'
+  | 'chat'
   | 'check'
   | 'clipboard'
   | 'compass'
@@ -24,5 +25,6 @@ export type IconName =
   | 'vibrate'
   | 'volume'
   | 'wind'
+  | 'x'
 
 export type ExplorerTabId = 'cockpit' | 'carte' | 'lunettes' | 'checklist-qg'

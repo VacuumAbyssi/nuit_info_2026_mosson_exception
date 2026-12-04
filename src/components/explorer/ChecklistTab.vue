@@ -2,8 +2,11 @@
 import { computed, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
+import ChatComposer from '@/components/ChatComposer.vue'
 import ChatMessage from '@/components/ChatMessage.vue'
+import { useChatStore } from '@/stores/chat'
 
+const chatStore = useChatStore()
 const done = ref<boolean[]>([true, true, true, false, true, true])
 
 const categories = [
@@ -29,8 +32,6 @@ const categories = [
     ],
   },
 ] as const
-
-const quickReplies = ['Tout va bien', 'Pause hydratation', 'Retour au camp'] as const
 
 const completedCount = computed(() => done.value.filter(Boolean).length)
 const completionPct = computed(() => Math.round((completedCount.value / done.value.length) * 100))
@@ -99,24 +100,15 @@ function toggleItem(index: number) {
       </div>
       <div class="space-y-3">
         <ChatMessage
-          who="QG · 14:12"
-          text="Température en hausse secteur Sud. Vérifie ton panneau solaire avant le passage de la dune."
-        />
-        <ChatMessage
-          own
-          who="VOUS · 14:14"
-          text="Bien reçu, je fixe le panneau et je reprends la route."
+          v-for="msg in chatStore.messages"
+          :key="msg.id"
+          :who="`${msg.sender} · ${msg.time}`"
+          :text="msg.text"
+          :own="msg.sender === 'VOUS'"
         />
       </div>
-      <div class="mt-4 flex gap-2 overflow-x-auto pb-1">
-        <button
-          v-for="reply in quickReplies"
-          :key="reply"
-          type="button"
-          class="min-h-12 shrink-0 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs font-bold"
-        >
-          {{ reply }}
-        </button>
+      <div class="mt-4 border-t border-slate-200 pt-3">
+        <ChatComposer @send="(text) => chatStore.sendMessage(text, 'VOUS')" />
       </div>
     </AppPanel>
   </div>

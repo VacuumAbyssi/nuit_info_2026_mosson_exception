@@ -1,23 +1,37 @@
 <script setup lang="ts">
+import { computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import AppBrand from '@/components/AppBrand.vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
+import ChatComposer from '@/components/ChatComposer.vue'
 import ChatMessage from '@/components/ChatMessage.vue'
 import PriorityCommand from '@/components/PriorityCommand.vue'
 import TacticalMap from '@/components/TacticalMap.vue'
 import TelemetrySparkline from '@/components/TelemetrySparkline.vue'
 import VitalGauge from '@/components/VitalGauge.vue'
+import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
+import { useChatStore } from '@/stores/chat'
+import { useWeatherStore } from '@/stores/weather'
 
 const router = useRouter()
+const chatStore = useChatStore()
+const weatherStore = useWeatherStore()
 
-const envMetrics = [
-  ['Air', '42.5°C'],
-  ['Sol', '64°C'],
-  ['Vent', '18 km/h'],
-  ['Orage', '5%'],
-  ['Cap', '142° SE'],
-] as const
+onMounted(() => {
+  weatherStore.initWeather()
+})
+
+const envMetrics = computed(() => {
+  const w = weatherStore.activeWeather
+  return [
+    ['Air', `${w.airTempC}°C`],
+    ['Sol', `${w.soilTempC}°C`],
+    ['Vent', `${w.windSpeedKmh} km/h`],
+    ['Orage', `${w.stormRiskPct}%`],
+    ['Cap', '142° SE'],
+  ] as const
+})
 
 const missionEvents = [
   ['14:15', 'CH2019', 'Vipère détectée secteur B4'],
@@ -116,6 +130,8 @@ const missionEvents = [
           </div>
         </AppPanel>
 
+        <WeatherForecastSection compact />
+
         <AppPanel class="flex items-center justify-between p-4">
           <div>
             <span class="tech-label">Check-list en direct</span>
@@ -161,22 +177,20 @@ const missionEvents = [
         <AppPanel class="p-4">
           <span class="tech-label">Canal P2P chiffré</span>
           <h2 class="mb-3 font-bold">Communication casque</h2>
-          <ChatMessage
-            who="QG · 14:12"
-            text="Température en hausse secteur Sud. Vérifie ton panneau solaire."
-          />
-          <div class="mt-3 flex gap-2">
-            <input
-              class="min-h-12 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-xs outline-none focus:border-sky-600"
-              placeholder="Message prioritaire…"
+          <div class="max-h-48 space-y-2 overflow-y-auto">
+            <ChatMessage
+              v-for="msg in chatStore.messages"
+              :key="msg.id"
+              :who="`${msg.sender} · ${msg.time}`"
+              :text="msg.text"
+              :own="msg.sender === 'QG'"
             />
-            <button
-              type="button"
-              class="grid min-h-12 min-w-12 place-items-center rounded-lg bg-slate-950 text-white"
-              aria-label="Envoyer au casque"
-            >
-              <AppIcon name="send" class="h-4 w-4" />
-            </button>
+          </div>
+          <div class="mt-3 border-t border-slate-200 pt-3">
+            <ChatComposer
+              placeholder="Message prioritaire…"
+              @send="(text) => chatStore.sendMessage(text, 'QG')"
+            />
           </div>
         </AppPanel>
       </div>
