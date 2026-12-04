@@ -24,6 +24,11 @@ const router = createRouter({
       component: () => import('@/views/StarCommandView.vue'),
     },
     {
+      path: '/system',
+      name: 'system',
+      component: () => import('@/views/DesignSystemView.vue'),
+    },
+    {
       path: '/:pathMatch(.*)*',
       redirect: '/',
     },

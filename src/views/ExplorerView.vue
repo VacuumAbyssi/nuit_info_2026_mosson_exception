@@ -1,22 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import BottomNav from '@/components/BottomNav.vue'
+import CriticalAlertModal from '@/components/CriticalAlertModal.vue'
+import StatusHeader from '@/components/StatusHeader.vue'
+import ChecklistTab from '@/components/explorer/ChecklistTab.vue'
+import CockpitTab from '@/components/explorer/CockpitTab.vue'
+import MapTab from '@/components/explorer/MapTab.vue'
+import VisorTab from '@/components/explorer/VisorTab.vue'
+import type { ExplorerTabId } from '@/types/ui'
 
-type ExplorerTabId = 'cockpit' | 'carte' | 'lunettes' | 'checklist-qg'
-
-const tabs: { id: ExplorerTabId; label: string }[] = [
-  { id: 'cockpit', label: 'Cockpit' },
-  { id: 'carte', label: 'Carte' },
-  { id: 'lunettes', label: 'Lunettes' },
-  { id: 'checklist-qg', label: 'Check-list & QG' },
-]
+const validTabs: ExplorerTabId[] = ['cockpit', 'carte', 'lunettes', 'checklist-qg']
 
 const route = useRoute()
 const router = useRouter()
+const critical = ref(false)
 
 const activeTab = computed<ExplorerTabId>(() => {
   const param = route.params.tab
-  if (typeof param === 'string' && tabs.some((t) => t.id === param)) {
+  if (typeof param === 'string' && validTabs.includes(param as ExplorerTabId)) {
     return param as ExplorerTabId
   }
   return 'cockpit'
@@ -28,42 +30,18 @@ function selectTab(tabId: ExplorerTabId) {
 </script>
 
 <template>
-  <main>
-    <nav aria-label="Navigation">
-      <button type="button" @click="router.push('/')">Accueil / Portail</button>
-      <button type="button" @click="router.push('/qg')">QG Star Command</button>
-    </nav>
+  <div class="min-h-screen bg-slate-200">
+    <div class="mx-auto min-h-screen max-w-[390px] bg-slate-50 shadow-xl">
+      <StatusHeader @home="router.push('/')" />
 
-    <h1>Explorateur</h1>
+      <CockpitTab v-if="activeTab === 'cockpit'" @trigger-critical="critical = true" />
+      <MapTab v-else-if="activeTab === 'carte'" />
+      <VisorTab v-else-if="activeTab === 'lunettes'" @trigger-critical="critical = true" />
+      <ChecklistTab v-else-if="activeTab === 'checklist-qg'" />
 
-    <div role="tablist" aria-label="Onglets Explorateur">
-      <button
-        v-for="tab in tabs"
-        :key="tab.id"
-        type="button"
-        role="tab"
-        :aria-selected="activeTab === tab.id"
-        @click="selectTab(tab.id)"
-      >
-        {{ tab.label }}
-      </button>
+      <BottomNav :tab="activeTab" @select="selectTab" />
+
+      <CriticalAlertModal v-if="critical" @close="critical = false" />
     </div>
-
-    <section role="tabpanel">
-      <div v-if="activeTab === 'cockpit'">
-        <h2>Cockpit</h2>
-      </div>
-      <div v-else-if="activeTab === 'carte'">
-        <h2>Carte</h2>
-      </div>
-      <div v-else-if="activeTab === 'lunettes'">
-        <h2>Lunettes</h2>
-      </div>
-      <div v-else-if="activeTab === 'checklist-qg'">
-        <h2>Check-list &amp; QG</h2>
-      </div>
-    </section>
-  </main>
+  </div>
 </template>
-
-<style scoped></style>
