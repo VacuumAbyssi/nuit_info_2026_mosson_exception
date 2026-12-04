@@ -15,12 +15,12 @@ const isExplorerRoute = computed(() => route.path.startsWith('/explorateur'))
 const currentSender = computed<'QG' | 'VOUS'>(() => (route.path === '/qg' ? 'QG' : 'VOUS'))
 
 const fabPositionClass = computed(() =>
-  isExplorerRoute.value ? 'bottom-[140px] right-3 sm:bottom-5 sm:right-5' : 'bottom-5 right-5',
+  isExplorerRoute.value ? 'bottom-20 right-3 sm:bottom-5 sm:right-5' : 'bottom-5 right-5',
 )
 
 const panelPositionClass = computed(() =>
   isExplorerRoute.value
-    ? 'bottom-[204px] right-3 sm:bottom-24 sm:right-5'
+    ? 'bottom-36 right-3 sm:bottom-24 sm:right-5'
     : 'bottom-24 right-4 sm:right-5',
 )
 

@@ -8,7 +8,6 @@ export type DesertPointKind =
   | 'camp'
   | 'robot'
   | 'beacon'
-  | 'hazard'
 
 export interface TacticalMapPoint {
   id: string
@@ -105,16 +104,6 @@ const RELATIVE_DESERT_POINTS: RelativeDesertPoint[] = [
     dLng: 0.0064,
     tone: 'slate',
   },
-  {
-    id: 'viper',
-    kind: 'hazard',
-    tag: 'DANGER',
-    label: 'VIPÈRE DÉTECTÉE',
-    details: 'Secteur B4 · Éviter la zone (rayon 220 m)',
-    dLat: -0.0011,
-    dLng: 0.0052,
-    tone: 'rose',
-  },
 ]
 
 export function buildDesertPointsAround(center: [number, number]): TacticalMapPoint[] {
@@ -156,14 +145,45 @@ export function buildMissionRoute(center: [number, number]): [number, number][] 
   ]
 }
 
-export function buildHazardZone(center: [number, number]) {
-  const [lat, lng] = center
-  return {
-    center: [lat - 0.0011, lng + 0.0052] as [number, number],
-    radiusMeters: 220,
-    title: 'VIPÈRE DÉTECTÉE',
-    subtitle: 'Secteur B4 · Périmètre signalé par CH2019',
+/**
+ * Builds a smooth curved desert path when no road/trail geometry is available from OSRM,
+ * avoiding a raw 2-point straight line by contouring around simulated dune ridges.
+ */
+export function buildOptimizedDesertPath(
+  from: [number, number],
+  to: [number, number],
+  segments = 14,
+): [number, number][] {
+  const dLat = to[0] - from[0]
+  const dLng = to[1] - from[1]
+  const len = Math.hypot(dLat, dLng)
+  if (len === 0) return [from, to]
+
+  const perpLat = -dLng / len
+  const perpLng = dLat / len
+  const amplitude = Math.min(len * 0.16, 0.0025)
+
+  const points: [number, number][] = []
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments
+    const envelope = Math.sin(t * Math.PI)
+    const wave = Math.sin(t * Math.PI * 2) * 0.45 + Math.sin(t * Math.PI) * 0.55
+    const offset = amplitude * envelope * wave
+    points.push([from[0] + dLat * t + perpLat * offset, from[1] + dLng * t + perpLng * offset])
   }
+  return points
+}
+
+export function calculatePolylineMeters(path: [number, number][]): number {
+  let total = 0
+  for (let i = 1; i < path.length; i++) {
+    const prev = path[i - 1]
+    const curr = path[i]
+    if (prev && curr) {
+      total += calculateDistanceMeters(prev, curr)
+    }
+  }
+  return total
 }
 
 export function calculateDistanceMeters(a: [number, number], b: [number, number]): number {

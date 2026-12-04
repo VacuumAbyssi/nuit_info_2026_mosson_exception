@@ -4,7 +4,6 @@ import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
   buildDesertPointsAround,
-  buildHazardZone,
   buildMissionRoute,
   calculateDistanceMeters,
   formatDistance,
@@ -147,26 +146,13 @@ function renderTacticalOverlays() {
 
   const center = navigationStore.userCoords
   const route = buildMissionRoute(center)
-  const hazard = buildHazardZone(center)
 
   L.polyline(route, {
     color: '#0284c7',
-    weight: 3,
-    dashArray: '7 6',
+    weight: 2.5,
+    opacity: 0.55,
+    dashArray: '6 6',
   }).addTo(tacticalLayer)
-
-  L.circle(hazard.center, {
-    radius: hazard.radiusMeters,
-    color: '#e11d48',
-    weight: 2,
-    dashArray: '5 4',
-    fillColor: '#e11d48',
-    fillOpacity: 0.14,
-  })
-    .addTo(tacticalLayer)
-    .bindPopup(
-      `<strong>${escapeHtml(hazard.title)}</strong><br/><span>${escapeHtml(hazard.subtitle)}</span>`,
-    )
 
   for (const point of desertPoints.value) {
     const dist =
@@ -187,10 +173,20 @@ function renderTacticalOverlays() {
 
   const dest = navigationStore.destination
   if (dest) {
-    L.polyline([center, dest.coords], {
-      color: '#0f172a',
+    const pathToRender =
+      navigationStore.routePath.length >= 2 ? navigationStore.routePath : [center, dest.coords]
+
+    L.polyline(pathToRender, {
+      color: '#ffffff',
+      weight: 6.5,
+      opacity: 0.9,
+      lineJoin: 'round',
+    }).addTo(tacticalLayer)
+
+    L.polyline(pathToRender, {
+      color: '#0284c7',
       weight: 3.5,
-      dashArray: '8 6',
+      lineJoin: 'round',
     }).addTo(tacticalLayer)
 
     const destMarker = L.marker(dest.coords, {
@@ -341,7 +337,7 @@ function handleContextMenu(event: MouseEvent) {
 }
 
 watch(
-  () => navigationStore.destination,
+  () => [navigationStore.destination, navigationStore.routePath],
   () => {
     renderTacticalOverlays()
   },

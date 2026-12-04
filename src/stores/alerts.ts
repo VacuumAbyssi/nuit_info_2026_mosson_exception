@@ -38,8 +38,8 @@ export const useAlertStore = defineStore('alerts', () => {
       id: 1,
       time: '14:15',
       title: 'CH2019',
-      desc: 'Vipère détectée secteur B4',
-      tone: 'rose',
+      desc: 'Balise télémétrie secteur Nord-Est active',
+      tone: 'sky',
     },
     {
       id: 2,

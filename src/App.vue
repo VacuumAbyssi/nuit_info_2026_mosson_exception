@@ -3,6 +3,7 @@ import { watch } from 'vue'
 import { RouterView } from 'vue-router'
 import CriticalAlertModal from '@/components/CriticalAlertModal.vue'
 import QgChatWidget from '@/components/QgChatWidget.vue'
+import ResourceEmptyPopup from '@/components/ResourceEmptyPopup.vue'
 import { useAlertStore } from '@/stores/alerts'
 import { useWeatherStore } from '@/stores/weather'
 
@@ -31,5 +32,6 @@ watch(
 <template>
   <RouterView />
   <QgChatWidget />
+  <ResourceEmptyPopup />
   <CriticalAlertModal />
 </template>

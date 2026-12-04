@@ -2,6 +2,9 @@ import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
 const STORAGE_KEY = 'namib_inventory_v1'
+const LOW_THRESHOLD_PCT = 25
+
+export type ResourceSeverity = 'ok' | 'low' | 'empty'
 
 interface StoredInventory {
   waterLiters: number
@@ -16,6 +19,13 @@ function round1(val: number): number {
 
 function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val))
+}
+
+function getSeverity(value: number, max: number): ResourceSeverity {
+  if (value <= 0) return 'empty'
+  const pct = (value / Math.max(0.1, max)) * 100
+  if (pct <= LOW_THRESHOLD_PCT) return 'low'
+  return 'ok'
 }
 
 function loadInitialInventory(): StoredInventory {
@@ -56,6 +66,7 @@ export const useInventoryStore = defineStore('inventory', () => {
   const maxWaterLiters = ref(initial.maxWaterLiters)
   const foodRations = ref(initial.foodRations)
   const maxFoodRations = ref(initial.maxFoodRations)
+  const emptyAlert = ref<'water' | 'food' | 'both' | null>(null)
 
   watch(
     [waterLiters, maxWaterLiters, foodRations, maxFoodRations],
@@ -86,15 +97,54 @@ export const useInventoryStore = defineStore('inventory', () => {
     Math.round((foodRations.value / Math.max(1, maxFoodRations.value)) * 100),
   )
 
+  const waterSeverity = computed<ResourceSeverity>(() =>
+    getSeverity(waterLiters.value, maxWaterLiters.value),
+  )
+
+  const foodSeverity = computed<ResourceSeverity>(() =>
+    getSeverity(foodRations.value, maxFoodRations.value),
+  )
+
   const waterLabel = computed(
     () => `${waterLiters.value.toFixed(1)} L / ${maxWaterLiters.value.toFixed(1)} L`,
   )
 
   const foodLabel = computed(() => `${foodRations.value} / ${maxFoodRations.value}`)
 
+  function triggerLowAlert(triggerKind: 'water' | 'food') {
+    const lowWater = waterSeverity.value !== 'ok'
+    const lowFood = foodSeverity.value !== 'ok'
+    if (lowWater && lowFood) {
+      emptyAlert.value = 'both'
+    } else if (triggerKind === 'water' && lowWater) {
+      emptyAlert.value = 'water'
+    } else if (triggerKind === 'food' && lowFood) {
+      emptyAlert.value = 'food'
+    }
+  }
+
+  function dismissEmptyAlert() {
+    emptyAlert.value = null
+  }
+
   function setWater(amount: number) {
     if (!Number.isFinite(amount)) return
-    waterLiters.value = round1(clamp(amount, 0, maxWaterLiters.value))
+    const prevSeverity = waterSeverity.value
+    const next = round1(clamp(amount, 0, maxWaterLiters.value))
+    waterLiters.value = next
+    const nextSeverity = getSeverity(next, maxWaterLiters.value)
+
+    if (
+      (prevSeverity === 'ok' && nextSeverity !== 'ok') ||
+      (prevSeverity === 'low' && nextSeverity === 'empty')
+    ) {
+      triggerLowAlert('water')
+    } else if (nextSeverity === 'ok') {
+      if (emptyAlert.value === 'water') emptyAlert.value = null
+      else if (emptyAlert.value === 'both') {
+        emptyAlert.value = foodSeverity.value !== 'ok' ? 'food' : null
+      }
+    }
   }
 
   function addWater(amount: number) {
@@ -109,7 +159,22 @@ export const useInventoryStore = defineStore('inventory', () => {
 
   function setFood(amount: number) {
     if (!Number.isFinite(amount)) return
-    foodRations.value = round1(clamp(amount, 0, maxFoodRations.value))
+    const prevSeverity = foodSeverity.value
+    const next = round1(clamp(amount, 0, maxFoodRations.value))
+    foodRations.value = next
+    const nextSeverity = getSeverity(next, maxFoodRations.value)
+
+    if (
+      (prevSeverity === 'ok' && nextSeverity !== 'ok') ||
+      (prevSeverity === 'low' && nextSeverity === 'empty')
+    ) {
+      triggerLowAlert('food')
+    } else if (nextSeverity === 'ok') {
+      if (emptyAlert.value === 'food') emptyAlert.value = null
+      else if (emptyAlert.value === 'both') {
+        emptyAlert.value = waterSeverity.value !== 'ok' ? 'water' : null
+      }
+    }
   }
 
   function addFood(amount: number) {
@@ -129,8 +194,12 @@ export const useInventoryStore = defineStore('inventory', () => {
     maxFoodRations,
     waterPct,
     foodPct,
+    waterSeverity,
+    foodSeverity,
     waterLabel,
     foodLabel,
+    emptyAlert,
+    dismissEmptyAlert,
     setWater,
     addWater,
     consumeWater,

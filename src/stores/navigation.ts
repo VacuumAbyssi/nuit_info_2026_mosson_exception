@@ -2,8 +2,10 @@ import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
 import {
   DEFAULT_NAMIB_COORDS,
+  buildOptimizedDesertPath,
   calculateBearingDegrees,
   calculateDistanceMeters,
+  calculatePolylineMeters,
   formatBearing,
   formatDistance,
   formatEta,
@@ -15,6 +17,15 @@ export interface DestinationPoint {
   source: 'search' | 'long-press'
 }
 
+interface OsrmRouteResponse {
+  routes?: {
+    distance?: number
+    geometry?: {
+      coordinates?: [number, number][]
+    }
+  }[]
+}
+
 export const useNavigationStore = defineStore('navigation', () => {
   const userCoords = ref<[number, number]>([...DEFAULT_NAMIB_COORDS])
   const gpsStatus = ref<'loading' | 'live' | 'fallback'>('loading')
@@ -24,16 +35,56 @@ export const useNavigationStore = defineStore('navigation', () => {
   const destinationOriginCoords = ref<[number, number] | null>(null)
   const legStartTraveledMeters = ref(0)
 
+  const routePath = ref<[number, number][]>([])
+  const routeDistanceMeters = ref<number | null>(null)
+  const routeLoading = ref(false)
+
+  let activeRouteRequestId = 0
+
+  async function computeOptimizedRoute(from: [number, number], to: [number, number]) {
+    const requestId = ++activeRouteRequestId
+    routeLoading.value = true
+
+    // Immediate non-straight fallback while querying OSRM
+    const fallbackPath = buildOptimizedDesertPath(from, to)
+    routePath.value = fallbackPath
+    routeDistanceMeters.value = calculatePolylineMeters(fallbackPath)
+
+    const url =
+      `https://router.project-osrm.org/route/v1/foot/` +
+      `${from[1]},${from[0]};${to[1]},${to[0]}?overview=full&geometries=geojson`
+
+    try {
+      const response = await fetch(url)
+      if (!response.ok) throw new Error(`OSRM HTTP ${response.status}`)
+      const data = (await response.json()) as OsrmRouteResponse
+      if (requestId !== activeRouteRequestId || !destination.value) return
+
+      const route = data.routes?.[0]
+      const rawCoords = route?.geometry?.coordinates
+      if (rawCoords && rawCoords.length >= 3) {
+        const mapped: [number, number][] = rawCoords.map(([lng, lat]) => [lat, lng])
+        routePath.value = mapped
+        routeDistanceMeters.value =
+          typeof route?.distance === 'number' ? route.distance : calculatePolylineMeters(mapped)
+      }
+    } catch {
+      // Keep curved desert fallback path when OSRM is unreachable
+    } finally {
+      if (requestId === activeRouteRequestId) {
+        routeLoading.value = false
+      }
+    }
+  }
+
   function updatePosition(coords: [number, number], status: 'live' | 'fallback' = 'live') {
     const prev = lastTrackedCoords.value
     if (prev && status === 'live') {
       const delta = calculateDistanceMeters(prev, coords)
-      // Ignore tiny GPS jitter (< 3 m) and unrealistic jumps (> 50 km on first lock)
       if (delta >= 3 && delta < 50_000) {
         traveledMeters.value += delta
         lastTrackedCoords.value = [...coords]
       } else if (delta >= 50_000) {
-        // First real GPS lock far from fallback Namib coordinates: reset tracking origin
         lastTrackedCoords.value = [...coords]
         traveledMeters.value = 0
         if (destinationOriginCoords.value) {
@@ -47,6 +98,10 @@ export const useNavigationStore = defineStore('navigation', () => {
 
     userCoords.value = [...coords]
     gpsStatus.value = status
+
+    if (destination.value) {
+      void computeOptimizedRoute(coords, destination.value.coords)
+    }
   }
 
   function setDestination(next: DestinationPoint) {
@@ -56,20 +111,29 @@ export const useNavigationStore = defineStore('navigation', () => {
     }
     destinationOriginCoords.value = [...userCoords.value]
     legStartTraveledMeters.value = traveledMeters.value
+    void computeOptimizedRoute(userCoords.value, next.coords)
   }
 
   function clearDestination() {
+    activeRouteRequestId++
     destination.value = null
     destinationOriginCoords.value = null
+    traveledMeters.value = 0
+    legStartTraveledMeters.value = 0
+    lastTrackedCoords.value = [...userCoords.value]
+    routePath.value = []
+    routeDistanceMeters.value = null
+    routeLoading.value = false
   }
 
   const remainingMeters = computed<number | null>(() => {
     if (!destination.value) return null
+    if (routeDistanceMeters.value !== null) return routeDistanceMeters.value
     return calculateDistanceMeters(userCoords.value, destination.value.coords)
   })
 
   const legTraveledMeters = computed(() => {
-    if (!destination.value) return traveledMeters.value
+    if (!destination.value) return 0
     return Math.max(0, traveledMeters.value - legStartTraveledMeters.value)
   })
 
@@ -107,6 +171,8 @@ export const useNavigationStore = defineStore('navigation', () => {
     gpsStatus,
     traveledMeters,
     destination,
+    routePath,
+    routeLoading,
     remainingMeters,
     legTraveledMeters,
     totalLegMeters,

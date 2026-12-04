@@ -54,7 +54,7 @@ const stormRiskLabel = computed(() => {
 </script>
 
 <template>
-  <div class="space-y-3 p-3 pb-36">
+  <div class="space-y-3 p-3 pb-24">
     <div class="px-1">
       <span class="tech-label">
         Jour 06 · {{ weatherStore.gpsMode === 'live' ? 'Position GPS réelle' : 'Secteur Kuiseb' }}
@@ -169,14 +169,5 @@ const stormRiskLabel = computed(() => {
     <WeatherForecastSection />
 
     <InventoryManager />
-
-    <button
-      type="button"
-      class="fixed bottom-[74px] left-1/2 z-20 flex h-13 w-[calc(100%-24px)] max-w-[366px] -translate-x-1/2 items-center justify-center gap-2 rounded-2xl bg-rose-600 px-4 text-xs font-extrabold tracking-wide text-white shadow-md transition hover:bg-rose-700"
-      @click="alertStore.triggerSosAlert()"
-    >
-      <AppIcon name="alert" class="h-4 w-4" />
-      SOS / RAPPEL ROBOT QrX16
-    </button>
   </div>
 </template>

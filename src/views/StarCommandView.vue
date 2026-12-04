@@ -7,9 +7,9 @@ import AppPanel from '@/components/AppPanel.vue'
 import ChatComposer from '@/components/ChatComposer.vue'
 import ChatMessage from '@/components/ChatMessage.vue'
 import InventoryManager from '@/components/InventoryManager.vue'
+import PhysioFluxChart from '@/components/PhysioFluxChart.vue'
 import PriorityCommand from '@/components/PriorityCommand.vue'
 import TacticalMap from '@/components/TacticalMap.vue'
-import TelemetrySparkline from '@/components/TelemetrySparkline.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
 import { useAlertStore } from '@/stores/alerts'
 import { useChatStore } from '@/stores/chat'
@@ -132,11 +132,8 @@ const eventToneColors = {
             </div>
           </div>
 
-          <div class="mt-3 h-32">
-            <TelemetrySparkline :critical="alertStore.hasVitalAnomaly" />
-            <div class="-mt-8">
-              <TelemetrySparkline cyan />
-            </div>
+          <div class="mt-3">
+            <PhysioFluxChart />
           </div>
         </AppPanel>
 
