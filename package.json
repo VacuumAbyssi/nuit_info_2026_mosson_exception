@@ -15,8 +15,11 @@
     "format": "prettier --write --experimental-cli src/"
   },
   "dependencies": {
+    "@trystero-p2p/mqtt": "^0.26.0",
+    "idb-keyval": "^6.3.0",
     "leaflet": "^1.9.4",
     "pinia": "^4.0.3",
+    "trystero": "^0.26.0",
     "vue": "^3.5.42",
     "vue-router": "^5.3.1"
   },

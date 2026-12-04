@@ -1,8 +1,8 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHashHistory } from 'vue-router'
 import PortalView from '@/views/PortalView.vue'
 
 const router = createRouter({
-  history: createWebHistory(import.meta.env.BASE_URL),
+  history: createWebHashHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
@@ -27,6 +27,11 @@ const router = createRouter({
       path: '/system',
       name: 'system',
       component: () => import('@/views/DesignSystemView.vue'),
+    },
+    {
+      path: '/debug-p2p',
+      name: 'debug-p2p',
+      component: () => import('@/views/P2pDebugView.vue'),
     },
     {
       path: '/:pathMatch(.*)*',

@@ -1,0 +1,509 @@
+import { joinRoom as trysteroJoinRoom, selfId } from '@trystero-p2p/mqtt'
+import type { MessageAction, PeerTarget, Room } from '@trystero-p2p/mqtt'
+import type {
+  ChatMessage,
+  ChecklistItem,
+  FullSyncPayload,
+  HqOrder,
+  MissionAlert,
+  TelemetryData,
+} from '@/types/mission'
+
+export const P2P_APP_ID = 'namib-link-p2p-v1'
+
+export type ChecklistPayload =
+  | { mode: 'full'; items: ChecklistItem[] }
+  | { mode: 'toggle'; id: string; done: boolean }
+
+export interface P2pEventHandlers {
+  onPeerJoin?: (peerId: string) => void
+  onPeerLeave?: (peerId: string) => void
+  onTelemetry?: (data: TelemetryData, peerId: string) => void
+  onChecklist?: (payload: ChecklistPayload, peerId: string) => void
+  onAlert?: (alert: MissionAlert, peerId: string) => void
+  onChat?: (message: ChatMessage, peerId: string) => void
+  onHqOrder?: (order: HqOrder, peerId: string) => void
+  onFullSync?: (payload: FullSyncPayload, peerId: string) => void
+}
+
+/**
+ * Payloads JSON stricts conformes au type `JsonValue` / `DataPayload` de Trystero :
+ * - `type` (et non `interface`) pour satisfaire l'index signature JSON de TypeScript
+ * - aucune propriété optionnelle (`undefined` interdit en JSON), remplacée par `null`
+ */
+type TelemetryWirePayload = {
+  lat: number
+  lng: number
+  heartRate: number
+  vigilance: number
+  speed: number
+  visorBattery: number
+  waterLevel: number
+  foodLevel: number
+  globalBattery: number
+  timestamp: number
+}
+
+type ChecklistItemWire = {
+  id: string
+  category: ChecklistItem['category']
+  label: string
+  done: boolean
+}
+
+type ChecklistWirePayload =
+  | { mode: 'full'; items: ChecklistItemWire[] }
+  | { mode: 'toggle'; id: string; done: boolean }
+
+type MissionAlertWirePayload = {
+  id: string
+  type: MissionAlert['type']
+  severity: MissionAlert['severity']
+  message: string
+  timestamp: number
+  acknowledged: boolean
+  lat: number | null
+  lng: number | null
+}
+
+type ChatMessageWirePayload = {
+  id: string
+  sender: ChatMessage['sender']
+  text: string
+  timestamp: number
+}
+
+type HqOrderWirePayload = {
+  id: string
+  action: HqOrder['action']
+  message: string
+  timestamp: number
+}
+
+type FullSyncWirePayload = {
+  telemetry: TelemetryWirePayload | null
+  telemetryHistory: TelemetryWirePayload[]
+  checklist: ChecklistItemWire[]
+  alerts: MissionAlertWirePayload[]
+  messages: ChatMessageWirePayload[]
+}
+
+interface RoomChannels {
+  telemetry: MessageAction<TelemetryWirePayload>
+  checklist: MessageAction<ChecklistWirePayload>
+  alert: MessageAction<MissionAlertWirePayload>
+  chat: MessageAction<ChatMessageWirePayload>
+  hqOrder: MessageAction<HqOrderWirePayload>
+  fullSync: MessageAction<FullSyncWirePayload>
+}
+
+let activeEpoch = 0
+let currentRoom: Room | null = null
+let currentRoomId: string | null = null
+let channels: RoomChannels | null = null
+let currentHandlers: P2pEventHandlers = {}
+
+function toTelemetryWire(data: TelemetryData): TelemetryWirePayload {
+  return {
+    lat: data.lat,
+    lng: data.lng,
+    heartRate: data.heartRate,
+    vigilance: data.vigilance,
+    speed: data.speed,
+    visorBattery: data.visorBattery,
+    waterLevel: data.waterLevel,
+    foodLevel: data.foodLevel,
+    globalBattery: data.globalBattery,
+    timestamp: data.timestamp,
+  }
+}
+
+function fromTelemetryWire(wire: TelemetryWirePayload): TelemetryData {
+  return {
+    lat: wire.lat,
+    lng: wire.lng,
+    heartRate: wire.heartRate,
+    vigilance: wire.vigilance,
+    speed: wire.speed,
+    visorBattery: wire.visorBattery,
+    waterLevel: wire.waterLevel,
+    foodLevel: wire.foodLevel,
+    globalBattery: wire.globalBattery,
+    timestamp: wire.timestamp,
+  }
+}
+
+function toChecklistItemWire(item: ChecklistItem): ChecklistItemWire {
+  return {
+    id: item.id,
+    category: item.category,
+    label: item.label,
+    done: item.done,
+  }
+}
+
+function fromChecklistItemWire(wire: ChecklistItemWire): ChecklistItem {
+  return {
+    id: wire.id,
+    category: wire.category,
+    label: wire.label,
+    done: wire.done,
+  }
+}
+
+function toChecklistWire(payload: ChecklistPayload): ChecklistWirePayload {
+  if (payload.mode === 'toggle') {
+    return {
+      mode: 'toggle',
+      id: payload.id,
+      done: payload.done,
+    }
+  }
+
+  return {
+    mode: 'full',
+    items: payload.items.map(toChecklistItemWire),
+  }
+}
+
+function fromChecklistWire(wire: ChecklistWirePayload): ChecklistPayload {
+  if (wire.mode === 'toggle') {
+    return {
+      mode: 'toggle',
+      id: wire.id,
+      done: wire.done,
+    }
+  }
+
+  return {
+    mode: 'full',
+    items: wire.items.map(fromChecklistItemWire),
+  }
+}
+
+function toAlertWire(alert: MissionAlert): MissionAlertWirePayload {
+  return {
+    id: alert.id,
+    type: alert.type,
+    severity: alert.severity,
+    message: alert.message,
+    timestamp: alert.timestamp,
+    acknowledged: alert.acknowledged,
+    lat: alert.lat ?? null,
+    lng: alert.lng ?? null,
+  }
+}
+
+function fromAlertWire(wire: MissionAlertWirePayload): MissionAlert {
+  const alert: MissionAlert = {
+    id: wire.id,
+    type: wire.type,
+    severity: wire.severity,
+    message: wire.message,
+    timestamp: wire.timestamp,
+    acknowledged: wire.acknowledged,
+  }
+
+  if (wire.lat !== null) {
+    alert.lat = wire.lat
+  }
+  if (wire.lng !== null) {
+    alert.lng = wire.lng
+  }
+
+  return alert
+}
+
+function toChatWire(message: ChatMessage): ChatMessageWirePayload {
+  return {
+    id: message.id,
+    sender: message.sender,
+    text: message.text,
+    timestamp: message.timestamp,
+  }
+}
+
+function fromChatWire(wire: ChatMessageWirePayload): ChatMessage {
+  return {
+    id: wire.id,
+    sender: wire.sender,
+    text: wire.text,
+    timestamp: wire.timestamp,
+  }
+}
+
+function toHqOrderWire(order: HqOrder): HqOrderWirePayload {
+  return {
+    id: order.id,
+    action: order.action,
+    message: order.message,
+    timestamp: order.timestamp,
+  }
+}
+
+function fromHqOrderWire(wire: HqOrderWirePayload): HqOrder {
+  return {
+    id: wire.id,
+    action: wire.action,
+    message: wire.message,
+    timestamp: wire.timestamp,
+  }
+}
+
+function toFullSyncWire(payload: FullSyncPayload): FullSyncWirePayload {
+  return {
+    telemetry: payload.telemetry ? toTelemetryWire(payload.telemetry) : null,
+    telemetryHistory: payload.telemetryHistory.map(toTelemetryWire),
+    checklist: payload.checklist.map(toChecklistItemWire),
+    alerts: payload.alerts.map(toAlertWire),
+    messages: payload.messages.map(toChatWire),
+  }
+}
+
+function fromFullSyncWire(wire: FullSyncWirePayload): FullSyncPayload {
+  return {
+    telemetry: wire.telemetry ? fromTelemetryWire(wire.telemetry) : null,
+    telemetryHistory: wire.telemetryHistory.map(fromTelemetryWire),
+    checklist: wire.checklist.map(fromChecklistItemWire),
+    alerts: wire.alerts.map(fromAlertWire),
+    messages: wire.messages.map(fromChatWire),
+  }
+}
+
+function detachRoomListeners(room: Room | null, roomChannels: RoomChannels | null): void {
+  if (roomChannels) {
+    const actionList = [
+      roomChannels.telemetry,
+      roomChannels.checklist,
+      roomChannels.alert,
+      roomChannels.chat,
+      roomChannels.hqOrder,
+      roomChannels.fullSync,
+    ]
+    for (const action of actionList) {
+      action.onMessage = null
+      action.onReceive = null
+      action.onReceiveProgress = null
+    }
+  }
+
+  if (room) {
+    room.onPeerJoin = null
+    room.onPeerLeave = null
+  }
+}
+
+function detachCurrentRoom(): Room | null {
+  const previousRoom = currentRoom
+  const previousChannels = channels
+
+  currentRoom = null
+  currentRoomId = null
+  channels = null
+  currentHandlers = {}
+
+  detachRoomListeners(previousRoom, previousChannels)
+  return previousRoom
+}
+
+function buildSendOptions(targetPeerId?: PeerTarget): { target: PeerTarget } | undefined {
+  return targetPeerId ? { target: targetPeerId } : undefined
+}
+
+export async function leaveRoom(): Promise<void> {
+  activeEpoch += 1
+  const previousRoom = detachCurrentRoom()
+
+  if (!previousRoom) {
+    return
+  }
+
+  try {
+    await previousRoom.leave()
+  } catch (error: unknown) {
+    console.error('[p2pService] Erreur lors de la fermeture de la room :', error)
+  }
+}
+
+export async function joinRoom(roomId: string, handlers: P2pEventHandlers = {}): Promise<void> {
+  const normalizedRoomId = roomId.trim()
+  if (!normalizedRoomId) {
+    throw new Error('[p2pService] roomId ne peut pas être vide')
+  }
+
+  const epoch = ++activeEpoch
+  const previousRoom = detachCurrentRoom()
+
+  if (previousRoom) {
+    try {
+      await previousRoom.leave()
+    } catch (error: unknown) {
+      console.error('[p2pService] Erreur lors du nettoyage de la room précédente :', error)
+    }
+  }
+
+  // Si un autre joinRoom ou leaveRoom a été déclenché pendant l'attente, abandonner proprement
+  if (epoch !== activeEpoch) {
+    return
+  }
+
+  const room = trysteroJoinRoom({ appId: P2P_APP_ID }, normalizedRoomId)
+
+  const telemetry = room.makeAction<TelemetryWirePayload>('telemetry', {
+    onMessage: (data, { peerId }) => {
+      if (epoch !== activeEpoch) return
+      currentHandlers.onTelemetry?.(fromTelemetryWire(data), peerId)
+    },
+  })
+
+  const checklist = room.makeAction<ChecklistWirePayload>('checklist', {
+    onMessage: (data, { peerId }) => {
+      if (epoch !== activeEpoch) return
+      currentHandlers.onChecklist?.(fromChecklistWire(data), peerId)
+    },
+  })
+
+  const alert = room.makeAction<MissionAlertWirePayload>('alert', {
+    onMessage: (data, { peerId }) => {
+      if (epoch !== activeEpoch) return
+      currentHandlers.onAlert?.(fromAlertWire(data), peerId)
+    },
+  })
+
+  const chat = room.makeAction<ChatMessageWirePayload>('chat', {
+    onMessage: (data, { peerId }) => {
+      if (epoch !== activeEpoch) return
+      currentHandlers.onChat?.(fromChatWire(data), peerId)
+    },
+  })
+
+  const hqOrder = room.makeAction<HqOrderWirePayload>('hqOrder', {
+    onMessage: (data, { peerId }) => {
+      if (epoch !== activeEpoch) return
+      currentHandlers.onHqOrder?.(fromHqOrderWire(data), peerId)
+    },
+  })
+
+  const fullSync = room.makeAction<FullSyncWirePayload>('fullSync', {
+    onMessage: (data, { peerId }) => {
+      if (epoch !== activeEpoch) return
+      currentHandlers.onFullSync?.(fromFullSyncWire(data), peerId)
+    },
+  })
+
+  currentRoom = room
+  currentRoomId = normalizedRoomId
+  channels = { telemetry, checklist, alert, chat, hqOrder, fullSync }
+  currentHandlers = { ...handlers }
+
+  // Enregistrer onPeerJoin/onPeerLeave après l'initialisation des canaux
+  // afin qu'un envoi immédiat (ex: fullSync dans onPeerJoin) dispose déjà des actions prêtes.
+  room.onPeerJoin = (peerId: string) => {
+    if (epoch !== activeEpoch) return
+    currentHandlers.onPeerJoin?.(peerId)
+  }
+
+  room.onPeerLeave = (peerId: string) => {
+    if (epoch !== activeEpoch) return
+    currentHandlers.onPeerLeave?.(peerId)
+  }
+}
+
+export async function sendTelemetry(data: TelemetryData, targetPeerId?: string): Promise<void> {
+  if (!channels) return
+
+  try {
+    await channels.telemetry.send(toTelemetryWire(data), buildSendOptions(targetPeerId))
+  } catch (error: unknown) {
+    console.warn('[p2pService] Échec envoi telemetry :', error)
+  }
+}
+
+export async function sendChecklist(
+  payload: ChecklistPayload,
+  targetPeerId?: string,
+): Promise<void> {
+  if (!channels) return
+
+  try {
+    await channels.checklist.send(toChecklistWire(payload), buildSendOptions(targetPeerId))
+  } catch (error: unknown) {
+    console.warn('[p2pService] Échec envoi checklist :', error)
+  }
+}
+
+export async function sendAlert(alert: MissionAlert, targetPeerId?: string): Promise<void> {
+  if (!channels) return
+
+  try {
+    await channels.alert.send(toAlertWire(alert), buildSendOptions(targetPeerId))
+  } catch (error: unknown) {
+    console.warn('[p2pService] Échec envoi alert :', error)
+  }
+}
+
+export async function sendChat(message: ChatMessage, targetPeerId?: string): Promise<void> {
+  if (!channels) return
+
+  try {
+    await channels.chat.send(toChatWire(message), buildSendOptions(targetPeerId))
+  } catch (error: unknown) {
+    console.warn('[p2pService] Échec envoi chat :', error)
+  }
+}
+
+export async function sendHqOrder(order: HqOrder, targetPeerId?: string): Promise<void> {
+  if (!channels) return
+
+  try {
+    await channels.hqOrder.send(toHqOrderWire(order), buildSendOptions(targetPeerId))
+  } catch (error: unknown) {
+    console.warn('[p2pService] Échec envoi hqOrder :', error)
+  }
+}
+
+export async function sendFullSync(
+  payload: FullSyncPayload,
+  targetPeerId?: string,
+): Promise<void> {
+  if (!channels) return
+
+  try {
+    await channels.fullSync.send(toFullSyncWire(payload), buildSendOptions(targetPeerId))
+  } catch (error: unknown) {
+    console.warn('[p2pService] Échec envoi fullSync :', error)
+  }
+}
+
+export function getPeers(): string[] {
+  if (!currentRoom) return []
+  return Object.keys(currentRoom.getPeers())
+}
+
+export function getCurrentRoomId(): string | null {
+  return currentRoomId
+}
+
+export function getSelfId(): string {
+  return selfId
+}
+
+export function isRoomActive(): boolean {
+  return currentRoom !== null
+}
+
+export const p2pService = {
+  appId: P2P_APP_ID,
+  joinRoom,
+  leaveRoom,
+  sendTelemetry,
+  sendChecklist,
+  sendAlert,
+  sendChat,
+  sendHqOrder,
+  sendFullSync,
+  getPeers,
+  getCurrentRoomId,
+  getSelfId,
+  isRoomActive,
+}
