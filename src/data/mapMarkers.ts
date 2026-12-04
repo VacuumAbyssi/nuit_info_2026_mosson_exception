@@ -182,3 +182,29 @@ export function formatDistance(meters: number): string {
   if (meters < 1000) return `${Math.round(meters)} m`
   return `${(meters / 1000).toFixed(2)} km`
 }
+
+export function calculateBearingDegrees(from: [number, number], to: [number, number]): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180
+  const toDeg = (rad: number) => (rad * 180) / Math.PI
+  const lat1 = toRad(from[0])
+  const lat2 = toRad(to[0])
+  const dLng = toRad(to[1] - from[1])
+  const y = Math.sin(dLng) * Math.cos(lat2)
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng)
+  return Math.round((toDeg(Math.atan2(y, x)) + 360) % 360)
+}
+
+export function formatBearing(deg: number): string {
+  const dirs = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'] as const
+  const idx = Math.round(((deg % 360) + 360) / 45) % 8
+  return `${deg}° ${dirs[idx] ?? 'N'}`
+}
+
+export function formatEta(meters: number, speedKmh = 4.2): string {
+  if (meters < 15) return 'Arrivé'
+  const minutes = Math.max(1, Math.ceil((meters / 1000 / speedKmh) * 60))
+  if (minutes < 60) return `${minutes} min`
+  const hours = Math.floor(minutes / 60)
+  const remMinutes = minutes % 60
+  return `${hours}h${String(remMinutes).padStart(2, '0')}`
+}

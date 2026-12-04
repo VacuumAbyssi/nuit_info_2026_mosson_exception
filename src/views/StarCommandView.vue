@@ -12,10 +12,12 @@ import TelemetrySparkline from '@/components/TelemetrySparkline.vue'
 import VitalGauge from '@/components/VitalGauge.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
 import { useChatStore } from '@/stores/chat'
+import { useNavigationStore } from '@/stores/navigation'
 import { useWeatherStore } from '@/stores/weather'
 
 const router = useRouter()
 const chatStore = useChatStore()
+const navigationStore = useNavigationStore()
 const weatherStore = useWeatherStore()
 
 onMounted(() => {
@@ -29,7 +31,9 @@ const envMetrics = computed(() => {
     ['Sol', `${w.soilTempC}°C`],
     ['Vent', `${w.windSpeedKmh} km/h`],
     ['Orage', `${w.stormRiskPct}%`],
-    ['Cap', '142° SE'],
+    ['Restante', navigationStore.remainingLabel],
+    ['Parcourue', navigationStore.traveledLabel],
+    ['Cap', navigationStore.bearingLabel],
   ] as const
 })
 
@@ -123,10 +127,10 @@ const missionEvents = [
           <TacticalMap desktop />
         </AppPanel>
 
-        <AppPanel class="grid grid-cols-5 divide-x divide-slate-200 p-3">
-          <div v-for="[k, v] in envMetrics" :key="k" class="px-3">
+        <AppPanel class="grid grid-cols-7 divide-x divide-slate-200 p-3">
+          <div v-for="[k, v] in envMetrics" :key="k" class="px-2">
             <span class="tech-label">{{ k }}</span>
-            <strong class="mt-1 block font-mono text-sm">{{ v }}</strong>
+            <strong class="mt-1 block truncate font-mono text-xs">{{ v }}</strong>
           </div>
         </AppPanel>
 
