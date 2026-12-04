@@ -1,11 +1,14 @@
-import { joinRoom as trysteroJoinRoom, selfId } from '@trystero-p2p/mqtt'
-import type { MessageAction, PeerTarget, Room } from '@trystero-p2p/mqtt'
+import { joinRoom as trysteroJoinRoom, selfId } from 'trystero'
+import type { MessageAction, PeerTarget, Room } from 'trystero'
 import type {
   ChatMessage,
   ChecklistItem,
   FullSyncPayload,
   HqOrder,
+  MapSyncState,
   MissionAlert,
+  SharedDestination,
+  SharedMapMarker,
   TelemetryData,
 } from '@/types/mission'
 
@@ -23,6 +26,7 @@ export interface P2pEventHandlers {
   onAlert?: (alert: MissionAlert, peerId: string) => void
   onChat?: (message: ChatMessage, peerId: string) => void
   onHqOrder?: (order: HqOrder, peerId: string) => void
+  onMapState?: (state: MapSyncState, peerId: string) => void
   onFullSync?: (payload: FullSyncPayload, peerId: string) => void
 }
 
@@ -80,12 +84,49 @@ type HqOrderWirePayload = {
   timestamp: number
 }
 
+type CoordsWire = {
+  lat: number
+  lng: number
+}
+
+type SharedDestinationWire = {
+  label: string
+  lat: number
+  lng: number
+  source: SharedDestination['source']
+  setBy: SharedDestination['setBy']
+  updatedAt: number
+}
+
+type SharedMapMarkerWire = {
+  id: string
+  kind: SharedMapMarker['kind']
+  label: string
+  details: string
+  lat: number
+  lng: number
+  createdBy: SharedMapMarker['createdBy']
+  timestamp: number
+}
+
+type MapSyncWirePayload = {
+  explorerCoords: CoordsWire | null
+  gpsStatus: MapSyncState['gpsStatus']
+  traveledMeters: number
+  destination: SharedDestinationWire | null
+  destinationUpdatedAt: number
+  markers: SharedMapMarkerWire[]
+  removedMarkerIds: string[]
+  updatedAt: number
+}
+
 type FullSyncWirePayload = {
   telemetry: TelemetryWirePayload | null
   telemetryHistory: TelemetryWirePayload[]
   checklist: ChecklistItemWire[]
   alerts: MissionAlertWirePayload[]
   messages: ChatMessageWirePayload[]
+  mapState: MapSyncWirePayload
 }
 
 interface RoomChannels {
@@ -94,7 +135,36 @@ interface RoomChannels {
   alert: MessageAction<MissionAlertWirePayload>
   chat: MessageAction<ChatMessageWirePayload>
   hqOrder: MessageAction<HqOrderWirePayload>
+  mapState: MessageAction<MapSyncWirePayload>
   fullSync: MessageAction<FullSyncWirePayload>
+}
+
+const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+]
+
+function buildIceServers(): RTCIceServer[] {
+  const customUrl = import.meta.env.VITE_TURN_URL
+  const customUsername = import.meta.env.VITE_TURN_USERNAME
+  const customCredential = import.meta.env.VITE_TURN_CREDENTIAL
+
+  if (typeof customUrl === 'string' && customUrl.trim().length > 0) {
+    const customServer: RTCIceServer = {
+      urls: customUrl
+        .split(',')
+        .map((url) => url.trim())
+        .filter((url) => url.length > 0),
+      ...(typeof customUsername === 'string' && customUsername ? { username: customUsername } : {}),
+      ...(typeof customCredential === 'string' && customCredential
+        ? { credential: customCredential }
+        : {}),
+    }
+    return [...DEFAULT_STUN_SERVERS, customServer]
+  }
+
+  return DEFAULT_STUN_SERVERS
 }
 
 let activeEpoch = 0
@@ -250,6 +320,82 @@ function fromHqOrderWire(wire: HqOrderWirePayload): HqOrder {
   }
 }
 
+function toDestinationWire(dest: SharedDestination): SharedDestinationWire {
+  return {
+    label: dest.label,
+    lat: dest.coords[0],
+    lng: dest.coords[1],
+    source: dest.source,
+    setBy: dest.setBy,
+    updatedAt: dest.updatedAt,
+  }
+}
+
+function fromDestinationWire(wire: SharedDestinationWire): SharedDestination {
+  return {
+    label: wire.label,
+    coords: [wire.lat, wire.lng],
+    source: wire.source,
+    setBy: wire.setBy,
+    updatedAt: wire.updatedAt,
+  }
+}
+
+function toMarkerWire(marker: SharedMapMarker): SharedMapMarkerWire {
+  return {
+    id: marker.id,
+    kind: marker.kind,
+    label: marker.label,
+    details: marker.details,
+    lat: marker.coords[0],
+    lng: marker.coords[1],
+    createdBy: marker.createdBy,
+    timestamp: marker.timestamp,
+  }
+}
+
+function fromMarkerWire(wire: SharedMapMarkerWire): SharedMapMarker {
+  return {
+    id: wire.id,
+    kind: wire.kind,
+    label: wire.label,
+    details: wire.details,
+    coords: [wire.lat, wire.lng],
+    createdBy: wire.createdBy,
+    timestamp: wire.timestamp,
+  }
+}
+
+function toMapStateWire(state: MapSyncState): MapSyncWirePayload {
+  return {
+    explorerCoords: state.explorerCoords
+      ? { lat: state.explorerCoords[0], lng: state.explorerCoords[1] }
+      : null,
+    gpsStatus: state.gpsStatus,
+    traveledMeters: state.traveledMeters,
+    destination: state.destination ? toDestinationWire(state.destination) : null,
+    destinationUpdatedAt: state.destinationUpdatedAt,
+    markers: state.markers.map(toMarkerWire),
+    removedMarkerIds: [...state.removedMarkerIds],
+    updatedAt: state.updatedAt,
+  }
+}
+
+function fromMapStateWire(wire: MapSyncWirePayload): MapSyncState {
+  return {
+    explorerCoords: wire.explorerCoords
+      ? [wire.explorerCoords.lat, wire.explorerCoords.lng]
+      : null,
+    gpsStatus: wire.gpsStatus,
+    traveledMeters: wire.traveledMeters,
+    destination: wire.destination ? fromDestinationWire(wire.destination) : null,
+    destinationUpdatedAt: wire.destinationUpdatedAt,
+    markers: wire.markers.map(fromMarkerWire),
+    removedMarkerIds: [...wire.removedMarkerIds],
+    updatedAt: wire.updatedAt,
+  }
+}
+
 function toFullSyncWire(payload: FullSyncPayload): FullSyncWirePayload {
   return {
     telemetry: payload.telemetry ? toTelemetryWire(payload.telemetry) : null,
@@ -257,6 +403,7 @@ function toFullSyncWire(payload: FullSyncPayload): FullSyncWirePayload {
     checklist: payload.checklist.map(toChecklistItemWire),
     alerts: payload.alerts.map(toAlertWire),
     messages: payload.messages.map(toChatWire),
+    mapState: toMapStateWire(payload.mapState),
   }
 }
 
@@ -267,6 +414,7 @@ function fromFullSyncWire(wire: FullSyncWirePayload): FullSyncPayload {
     checklist: wire.checklist.map(fromChecklistItemWire),
     alerts: wire.alerts.map(fromAlertWire),
     messages: wire.messages.map(fromChatWire),
+    mapState: fromMapStateWire(wire.mapState),
   }
 }
 
@@ -278,6 +426,7 @@ function detachRoomListeners(room: Room | null, roomChannels: RoomChannels | nul
       roomChannels.alert,
       roomChannels.chat,
       roomChannels.hqOrder,
+      roomChannels.mapState,
       roomChannels.fullSync,
     ]
     for (const action of actionList) {
@@ -342,12 +491,19 @@ export async function joinRoom(roomId: string, handlers: P2pEventHandlers = {}):
     }
   }
 
-  // Si un autre joinRoom ou leaveRoom a été déclenché pendant l'attente, abandonner proprement
   if (epoch !== activeEpoch) {
     return
   }
 
-  const room = trysteroJoinRoom({ appId: P2P_APP_ID }, normalizedRoomId)
+  const room = trysteroJoinRoom(
+    {
+      appId: P2P_APP_ID,
+      rtcConfig: {
+        iceServers: buildIceServers(),
+      },
+    },
+    normalizedRoomId,
+  )
 
   const telemetry = room.makeAction<TelemetryWirePayload>('telemetry', {
     onMessage: (data, { peerId }) => {
@@ -384,6 +540,13 @@ export async function joinRoom(roomId: string, handlers: P2pEventHandlers = {}):
     },
   })
 
+  const mapState = room.makeAction<MapSyncWirePayload>('mapState', {
+    onMessage: (data, { peerId }) => {
+      if (epoch !== activeEpoch) return
+      currentHandlers.onMapState?.(fromMapStateWire(data), peerId)
+    },
+  })
+
   const fullSync = room.makeAction<FullSyncWirePayload>('fullSync', {
     onMessage: (data, { peerId }) => {
       if (epoch !== activeEpoch) return
@@ -393,11 +556,9 @@ export async function joinRoom(roomId: string, handlers: P2pEventHandlers = {}):
 
   currentRoom = room
   currentRoomId = normalizedRoomId
-  channels = { telemetry, checklist, alert, chat, hqOrder, fullSync }
+  channels = { telemetry, checklist, alert, chat, hqOrder, mapState, fullSync }
   currentHandlers = { ...handlers }
 
-  // Enregistrer onPeerJoin/onPeerLeave après l'initialisation des canaux
-  // afin qu'un envoi immédiat (ex: fullSync dans onPeerJoin) dispose déjà des actions prêtes.
   room.onPeerJoin = (peerId: string) => {
     if (epoch !== activeEpoch) return
     currentHandlers.onPeerJoin?.(peerId)
@@ -462,6 +623,16 @@ export async function sendHqOrder(order: HqOrder, targetPeerId?: string): Promis
   }
 }
 
+export async function sendMapState(state: MapSyncState, targetPeerId?: string): Promise<void> {
+  if (!channels) return
+
+  try {
+    await channels.mapState.send(toMapStateWire(state), buildSendOptions(targetPeerId))
+  } catch (error: unknown) {
+    console.warn('[p2pService] Échec envoi mapState :', error)
+  }
+}
+
 export async function sendFullSync(
   payload: FullSyncPayload,
   targetPeerId?: string,
@@ -501,6 +672,7 @@ export const p2pService = {
   sendAlert,
   sendChat,
   sendHqOrder,
+  sendMapState,
   sendFullSync,
   getPeers,
   getCurrentRoomId,

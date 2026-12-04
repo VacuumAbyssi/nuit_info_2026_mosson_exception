@@ -11,7 +11,11 @@ const router = createRouter({
     },
     {
       path: '/explorateur',
-      redirect: '/explorateur/cockpit',
+      redirect: (to) => ({
+        name: 'explorer',
+        params: { tab: 'cockpit' },
+        query: to.query,
+      }),
     },
     {
       path: '/explorateur/:tab(cockpit|carte|lunettes|checklist-qg)',
@@ -19,7 +23,7 @@ const router = createRouter({
       component: () => import('@/views/ExplorerView.vue'),
     },
     {
-      path: '/qg',
+      path: '/qg/:roomId?',
       name: 'qg',
       component: () => import('@/views/StarCommandView.vue'),
     },

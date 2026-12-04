@@ -8,11 +8,13 @@ import {
   formatDistance,
   formatEta,
 } from '@/data/mapMarkers'
+import type { Role } from '@/types/mission'
 
 export interface DestinationPoint {
   label: string
   coords: [number, number]
-  source: 'search' | 'long-press'
+  source: 'search' | 'long-press' | 'hq'
+  setBy?: Role
 }
 
 export const useNavigationStore = defineStore('navigation', () => {
@@ -49,13 +51,48 @@ export const useNavigationStore = defineStore('navigation', () => {
     gpsStatus.value = status
   }
 
+  function applyRemoteExplorerState(
+    coords: [number, number],
+    status: 'loading' | 'live' | 'fallback',
+    remoteTraveledMeters: number,
+  ) {
+    userCoords.value = [coords[0], coords[1]]
+    gpsStatus.value = status
+    traveledMeters.value = remoteTraveledMeters
+    lastTrackedCoords.value = [coords[0], coords[1]]
+  }
+
   function setDestination(next: DestinationPoint) {
     destination.value = {
       ...next,
-      coords: [...next.coords],
+      coords: [next.coords[0], next.coords[1]],
     }
     destinationOriginCoords.value = [...userCoords.value]
     legStartTraveledMeters.value = traveledMeters.value
+  }
+
+  function applyRemoteDestination(next: DestinationPoint | null) {
+    if (!next) {
+      clearDestination()
+      return
+    }
+    const sameTarget =
+      destination.value !== null &&
+      destination.value.label === next.label &&
+      destination.value.coords[0] === next.coords[0] &&
+      destination.value.coords[1] === next.coords[1] &&
+      destination.value.setBy === next.setBy
+
+    if (sameTarget) return
+
+    destination.value = {
+      ...next,
+      coords: [next.coords[0], next.coords[1]],
+    }
+    if (!destinationOriginCoords.value) {
+      destinationOriginCoords.value = [...userCoords.value]
+      legStartTraveledMeters.value = traveledMeters.value
+    }
   }
 
   function clearDestination() {
@@ -116,7 +153,9 @@ export const useNavigationStore = defineStore('navigation', () => {
     bearingLabel,
     etaLabel,
     updatePosition,
+    applyRemoteExplorerState,
     setDestination,
+    applyRemoteDestination,
     clearDestination,
   }
 })

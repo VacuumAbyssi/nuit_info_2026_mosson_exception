@@ -55,12 +55,44 @@ export interface HqOrder {
   timestamp: number
 }
 
+export type SharedMarkerKind = 'hazard' | 'water' | 'shelter' | 'waypoint'
+
+export interface SharedDestination {
+  label: string
+  coords: [number, number]
+  source: 'search' | 'long-press' | 'hq'
+  setBy: Role
+  updatedAt: number
+}
+
+export interface SharedMapMarker {
+  id: string
+  kind: SharedMarkerKind
+  label: string
+  details: string
+  coords: [number, number]
+  createdBy: Role
+  timestamp: number
+}
+
+export interface MapSyncState {
+  explorerCoords: [number, number] | null
+  gpsStatus: 'loading' | 'live' | 'fallback'
+  traveledMeters: number
+  destination: SharedDestination | null
+  destinationUpdatedAt: number
+  markers: SharedMapMarker[]
+  removedMarkerIds: string[]
+  updatedAt: number
+}
+
 export interface FullSyncPayload {
   telemetry: TelemetryData | null
   telemetryHistory: TelemetryData[]
   checklist: ChecklistItem[]
   alerts: MissionAlert[]
   messages: ChatMessage[]
+  mapState: MapSyncState
 }
 
 export interface PersistedMissionState extends FullSyncPayload {
@@ -72,41 +104,54 @@ export const DEFAULT_CHECKLIST: readonly ChecklistItem[] = [
   {
     id: 'survival-water',
     category: 'survival',
-    label: 'Réserve d’eau vérifiée (≥ 4 L)',
+    label: 'Réserve d’eau 6L scellée',
     done: false,
   },
   {
     id: 'survival-rations',
     category: 'survival',
-    label: 'Rations de survie et kit anti-venin complets',
+    label: 'Rations énergétiques & électrolytes',
     done: false,
   },
   {
     id: 'energy-visor',
     category: 'energy',
-    label: 'Batterie visière et capteurs biométriques chargés',
+    label: 'Radio P2P & batterie secours 100%',
     done: false,
   },
   {
     id: 'energy-global',
     category: 'energy',
-    label: 'Batterie globale et panneaux solaires opérationnels',
+    label: 'Panneau solaire pliable fixé sur sac',
     done: false,
   },
   {
     id: 'security-qrx16',
     category: 'security',
-    label: 'Liaison QRX-16 et balise GPS calibrées',
+    label: 'Robot mule QrX16 appairé',
     done: false,
   },
   {
     id: 'security-storm-protocol',
     category: 'security',
-    label: 'Protocole tempête de sable et point de repli validés',
+    label: 'Trousse antivenin & balise thermique',
     done: false,
   },
 ]
 
 export function createDefaultChecklist(): ChecklistItem[] {
   return DEFAULT_CHECKLIST.map((item) => ({ ...item }))
+}
+
+export function createDefaultMapState(): MapSyncState {
+  return {
+    explorerCoords: null,
+    gpsStatus: 'loading',
+    traveledMeters: 0,
+    destination: null,
+    destinationUpdatedAt: 0,
+    markers: [],
+    removedMarkerIds: [],
+    updatedAt: 0,
+  }
 }

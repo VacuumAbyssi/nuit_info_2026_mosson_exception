@@ -1,18 +1,82 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import TelemetrySparkline from '@/components/TelemetrySparkline.vue'
+import { useMissionStore } from '@/stores/missionStore'
 
 defineEmits<{
   triggerCritical: []
 }>()
 
-const metrics = [
-  ['Pouls', '118', 'bpm', 'Seuil > 155'],
-  ['Vigilance', '82', '%', 'Seuil < 40'],
-  ['Vitesse', '3.8', 'km/h', '0 > 10 min'],
-  ['Batterie', '76', '%', 'Seuil < 15'],
-] as const
+const missionStore = useMissionStore()
+
+const heartRateHistory = computed(() =>
+  missionStore.telemetryHistory.map((point) => point.heartRate),
+)
+const vigilanceHistory = computed(() =>
+  missionStore.telemetryHistory.map((point) => point.vigilance),
+)
+const speedHistory = computed(() => missionStore.telemetryHistory.map((point) => point.speed))
+const visorBatteryHistory = computed(() =>
+  missionStore.telemetryHistory.map((point) => point.visorBattery),
+)
+
+const isCriticalTelemetry = computed(() => {
+  const t = missionStore.telemetry
+  if (!t) return false
+  return t.heartRate > 155 || t.vigilance < 40
+})
+
+const metrics = computed(() => {
+  const t = missionStore.telemetry
+  return [
+    {
+      label: 'Pouls',
+      value: String(t?.heartRate ?? 118),
+      unit: 'bpm',
+      threshold: 'Seuil > 155',
+      values: heartRateHistory.value,
+      min: 60,
+      max: 180,
+      cyan: false,
+      critical: (t?.heartRate ?? 118) > 155,
+    },
+    {
+      label: 'Vigilance',
+      value: String(t?.vigilance ?? 82),
+      unit: '%',
+      threshold: 'Seuil < 40',
+      values: vigilanceHistory.value,
+      min: 0,
+      max: 100,
+      cyan: true,
+      critical: (t?.vigilance ?? 82) < 40,
+    },
+    {
+      label: 'Vitesse',
+      value: (t?.speed ?? 3.8).toFixed(1),
+      unit: 'km/h',
+      threshold: '0 > 10 min',
+      values: speedHistory.value,
+      min: 0,
+      max: 8,
+      cyan: false,
+      critical: false,
+    },
+    {
+      label: 'Batterie',
+      value: String(t?.visorBattery ?? 76),
+      unit: '%',
+      threshold: 'Seuil < 15',
+      values: visorBatteryHistory.value,
+      min: 0,
+      max: 100,
+      cyan: false,
+      critical: (t?.visorBattery ?? 76) < 15,
+    },
+  ]
+})
 </script>
 
 <template>
@@ -34,29 +98,35 @@ const metrics = [
         <div class="mb-1 flex items-center gap-2">
           <h1 class="font-bold">Namib-Visor Gen-2</h1>
           <span class="rounded bg-emerald-50 px-1.5 py-1 text-[8px] font-bold text-emerald-700">
-            ACTIF · 1 HZ
+            ACTIF · {{ missionStore.telemetryHistory.length }}/60 PTS
           </span>
         </div>
-        <p class="text-xs text-slate-500">Capteurs temporaux &amp; oculométrie</p>
+        <p class="text-xs text-slate-500">Capteurs temporaux &amp; oculométrie (flux P2P)</p>
       </div>
     </AppPanel>
 
     <div class="grid grid-cols-2 gap-3">
-      <AppPanel v-for="([label, value, unit, threshold], i) in metrics" :key="label" class="p-3">
-        <span class="tech-label">{{ label }}</span>
+      <AppPanel v-for="metric in metrics" :key="metric.label" class="p-3">
+        <span class="tech-label">{{ metric.label }}</span>
         <div class="mt-1">
-          <strong class="font-mono text-2xl">{{ value }}</strong>
-          <span class="ml-1 text-[10px] text-slate-500">{{ unit }}</span>
+          <strong class="font-mono text-2xl">{{ metric.value }}</strong>
+          <span class="ml-1 text-[10px] text-slate-500">{{ metric.unit }}</span>
         </div>
-        <TelemetrySparkline :cyan="i === 1" />
-        <span class="text-[9px] font-semibold text-rose-600">{{ threshold }}</span>
+        <TelemetrySparkline
+          :cyan="metric.cyan"
+          :critical="metric.critical"
+          :values="metric.values"
+          :min="metric.min"
+          :max="metric.max"
+        />
+        <span class="text-[9px] font-semibold text-rose-600">{{ metric.threshold }}</span>
       </AppPanel>
     </div>
 
     <AppPanel class="p-4">
       <div class="mb-2 flex justify-between">
         <div>
-          <span class="tech-label">60 dernières secondes</span>
+          <span class="tech-label">60 derniers points P2P</span>
           <h2 class="font-bold">Flux physiologique</h2>
         </div>
         <div class="text-[9px]">
@@ -70,9 +140,14 @@ const metrics = [
         <div class="absolute top-4 w-full border-t-2 border-dashed border-rose-400">
           <span class="bg-white text-[8px] font-bold text-rose-600">SEUIL CRITIQUE</span>
         </div>
-        <TelemetrySparkline />
+        <TelemetrySparkline
+          :critical="isCriticalTelemetry"
+          :values="heartRateHistory"
+          :min="60"
+          :max="180"
+        />
         <div class="-mt-8">
-          <TelemetrySparkline cyan />
+          <TelemetrySparkline cyan :values="vigilanceHistory" :min="0" :max="100" />
         </div>
       </div>
     </AppPanel>

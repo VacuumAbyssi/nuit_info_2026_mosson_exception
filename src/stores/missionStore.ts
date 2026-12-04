@@ -3,7 +3,7 @@ import { defineStore } from 'pinia'
 import { p2pService } from '@/services/p2pService'
 import type { ChecklistPayload } from '@/services/p2pService'
 import { storageService } from '@/services/storageService'
-import { createDefaultChecklist } from '@/types/mission'
+import { createDefaultChecklist, createDefaultMapState } from '@/types/mission'
 import type {
   ChatMessage,
   ChecklistItem,
@@ -11,13 +11,18 @@ import type {
   FullSyncPayload,
   HqOrder,
   HqOrderAction,
+  MapSyncState,
   MissionAlert,
   PersistedMissionState,
   Role,
+  SharedDestination,
+  SharedMapMarker,
   TelemetryData,
 } from '@/types/mission'
 
 export const MAX_TELEMETRY_HISTORY = 60
+export const DEFAULT_ROOM_ID = 'NAMIB-42'
+const LAST_ROOM_STORAGE_KEY = 'namib-link:last-room'
 
 export type TelemetryInput = Omit<TelemetryData, 'timestamp'> & {
   timestamp?: number
@@ -29,11 +34,33 @@ export type AlertInput = Omit<MissionAlert, 'id' | 'timestamp' | 'acknowledged'>
   acknowledged?: boolean
 }
 
+export type SharedDestinationInput = Omit<SharedDestination, 'setBy' | 'updatedAt'>
+
+export type SharedMarkerInput = Omit<SharedMapMarker, 'id' | 'createdBy' | 'timestamp'>
+
 function generateId(prefix: string): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
     return `${prefix}-${crypto.randomUUID()}`
   }
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function readStoredRoomId(): string {
+  if (typeof sessionStorage === 'undefined') return ''
+  try {
+    return sessionStorage.getItem(LAST_ROOM_STORAGE_KEY)?.trim() ?? ''
+  } catch {
+    return ''
+  }
+}
+
+function writeStoredRoomId(value: string): void {
+  if (typeof sessionStorage === 'undefined') return
+  try {
+    sessionStorage.setItem(LAST_ROOM_STORAGE_KEY, value)
+  } catch {
+    // Ignore storage quota / private mode restrictions
+  }
 }
 
 function mergeAlertsById(current: MissionAlert[], incoming: MissionAlert[]): MissionAlert[] {
@@ -96,8 +123,75 @@ function mergeTelemetryHistory(
   return sorted
 }
 
+function cloneMapState(state: MapSyncState): MapSyncState {
+  return {
+    explorerCoords: state.explorerCoords ? [...state.explorerCoords] : null,
+    gpsStatus: state.gpsStatus,
+    traveledMeters: state.traveledMeters,
+    destination: state.destination
+      ? {
+          ...state.destination,
+          coords: [...state.destination.coords],
+        }
+      : null,
+    destinationUpdatedAt: state.destinationUpdatedAt,
+    markers: state.markers.map((marker) => ({
+      ...marker,
+      coords: [...marker.coords],
+    })),
+    removedMarkerIds: [...state.removedMarkerIds],
+    updatedAt: state.updatedAt,
+  }
+}
+
+function mergeMapStates(current: MapSyncState, incoming: MapSyncState): MapSyncState {
+  const removedSet = new Set<string>([...current.removedMarkerIds, ...incoming.removedMarkerIds])
+
+  const markerMap = new Map<string, SharedMapMarker>()
+  for (const marker of current.markers) {
+    if (!removedSet.has(marker.id)) {
+      markerMap.set(marker.id, { ...marker, coords: [...marker.coords] })
+    }
+  }
+  for (const marker of incoming.markers) {
+    if (!removedSet.has(marker.id) && !markerMap.has(marker.id)) {
+      markerMap.set(marker.id, { ...marker, coords: [...marker.coords] })
+    }
+  }
+  const mergedMarkers = Array.from(markerMap.values()).sort((a, b) => a.timestamp - b.timestamp)
+
+  const useIncomingDestination = incoming.destinationUpdatedAt > current.destinationUpdatedAt
+  const destination = useIncomingDestination
+    ? incoming.destination
+      ? { ...incoming.destination, coords: [...incoming.destination.coords] as [number, number] }
+      : null
+    : current.destination
+      ? { ...current.destination, coords: [...current.destination.coords] as [number, number] }
+      : null
+  const destinationUpdatedAt = Math.max(current.destinationUpdatedAt, incoming.destinationUpdatedAt)
+
+  const useIncomingPosition =
+    incoming.explorerCoords !== null &&
+    (current.explorerCoords === null || incoming.updatedAt >= current.updatedAt)
+
+  return {
+    explorerCoords: useIncomingPosition
+      ? ([...incoming.explorerCoords!] as [number, number])
+      : current.explorerCoords
+        ? ([...current.explorerCoords] as [number, number])
+        : null,
+    gpsStatus: useIncomingPosition ? incoming.gpsStatus : current.gpsStatus,
+    traveledMeters: useIncomingPosition ? incoming.traveledMeters : current.traveledMeters,
+    destination,
+    destinationUpdatedAt,
+    markers: mergedMarkers,
+    removedMarkerIds: Array.from(removedSet),
+    updatedAt: Math.max(current.updatedAt, incoming.updatedAt),
+  }
+}
+
 export const useMissionStore = defineStore('mission', () => {
-  const roomId = ref<string>('')
+  const roomId = ref<string>(readStoredRoomId())
   const role = ref<Role>('explorer')
   const status = ref<ConnectionStatus>('disconnected')
   const peers = ref<string[]>([])
@@ -109,8 +203,11 @@ export const useMissionStore = defineStore('mission', () => {
   const alerts = ref<MissionAlert[]>([])
   const messages = ref<ChatMessage[]>([])
   const activeOrder = ref<HqOrder | null>(null)
+  const mapState = ref<MapSyncState>(createDefaultMapState())
 
   let connectEpoch = 0
+  let inFlightKey: string | null = null
+  let inFlightPromise: Promise<void> | null = null
 
   const isConnected = computed(() => status.value === 'connected')
   const peerCount = computed(() => peers.value.length)
@@ -129,6 +226,7 @@ export const useMissionStore = defineStore('mission', () => {
       checklist: checklist.value.map((item) => ({ ...item })),
       alerts: alerts.value.map((alert) => ({ ...alert })),
       messages: messages.value.map((message) => ({ ...message })),
+      mapState: cloneMapState(mapState.value),
     }
   }
 
@@ -152,6 +250,7 @@ export const useMissionStore = defineStore('mission', () => {
     alerts.value = []
     messages.value = []
     activeOrder.value = null
+    mapState.value = createDefaultMapState()
   }
 
   async function hydrateFromStorage(targetRoomId: string, epoch: number): Promise<void> {
@@ -174,12 +273,25 @@ export const useMissionStore = defineStore('mission', () => {
     alerts.value = mergeAlertsById([], saved.alerts)
     messages.value = mergeMessagesById([], saved.messages)
     activeOrder.value = saved.activeOrder ? { ...saved.activeOrder } : null
+    mapState.value = saved.mapState
+      ? mergeMapStates(createDefaultMapState(), saved.mapState)
+      : createDefaultMapState()
   }
 
   function applyTelemetryPoint(point: TelemetryData): void {
     const copy: TelemetryData = { ...point }
     telemetry.value = copy
     telemetryHistory.value = mergeTelemetryHistory(telemetryHistory.value, [copy])
+    if (
+      mapState.value.explorerCoords === null ||
+      copy.timestamp >= mapState.value.updatedAt
+    ) {
+      mapState.value = {
+        ...mapState.value,
+        explorerCoords: [copy.lat, copy.lng],
+        updatedAt: Math.max(mapState.value.updatedAt, copy.timestamp),
+      }
+    }
     persistState()
   }
 
@@ -204,6 +316,11 @@ export const useMissionStore = defineStore('mission', () => {
       return
     }
     messages.value = mergeMessagesById(messages.value, [incoming])
+    persistState()
+  }
+
+  function applyIncomingMapState(incoming: MapSyncState): void {
+    mapState.value = mergeMapStates(mapState.value, incoming)
     persistState()
   }
 
@@ -233,80 +350,133 @@ export const useMissionStore = defineStore('mission', () => {
     alerts.value = mergeAlertsById(alerts.value, payload.alerts)
     messages.value = mergeMessagesById(messages.value, payload.messages)
 
+    if (payload.mapState) {
+      mapState.value = mergeMapStates(mapState.value, payload.mapState)
+    }
+
     persistState()
   }
 
   async function connect(targetRoomId: string, targetRole: Role): Promise<void> {
-    const normalizedRoomId = targetRoomId.trim()
+    const normalizedRoomId = targetRoomId.trim().toUpperCase()
     if (!normalizedRoomId) {
       throw new Error('[missionStore] roomId ne peut pas être vide')
     }
 
+    const requestKey = `${targetRole}:${normalizedRoomId}`
     const epoch = ++connectEpoch
+    inFlightKey = requestKey
 
-    if (roomId.value) {
-      await storageService.flushPendingSaves(roomId.value)
+    const runConnect = async () => {
+      if (roomId.value) {
+        await storageService.flushPendingSaves(roomId.value)
+      }
+
+      await p2pService.leaveRoom()
+      if (epoch !== connectEpoch) return
+
+      roomId.value = normalizedRoomId
+      role.value = targetRole
+      peers.value = []
+      writeStoredRoomId(normalizedRoomId)
+
+      await hydrateFromStorage(normalizedRoomId, epoch)
+      if (epoch !== connectEpoch) return
+
+      status.value = 'connecting'
+
+      await p2pService.joinRoom(normalizedRoomId, {
+        onPeerJoin: (peerId) => {
+          if (epoch !== connectEpoch) return
+
+          if (!peers.value.includes(peerId)) {
+            peers.value = [...peers.value, peerId]
+          }
+          status.value = 'connected'
+
+          if (role.value === 'explorer') {
+            void p2pService.sendFullSync(buildFullSyncPayload(), peerId)
+          } else if (
+            mapState.value.destination !== null ||
+            mapState.value.markers.length > 0 ||
+            mapState.value.destinationUpdatedAt > 0
+          ) {
+            void p2pService.sendMapState(cloneMapState(mapState.value), peerId)
+          }
+        },
+        onPeerLeave: (peerId) => {
+          if (epoch !== connectEpoch) return
+
+          peers.value = peers.value.filter((id) => id !== peerId)
+          if (peers.value.length === 0 && status.value !== 'disconnected') {
+            status.value = 'connecting'
+          }
+        },
+        onTelemetry: (data) => {
+          if (epoch !== connectEpoch) return
+          applyTelemetryPoint(data)
+        },
+        onChecklist: (payload) => {
+          if (epoch !== connectEpoch) return
+          applyChecklistPayload(payload)
+        },
+        onAlert: (alert) => {
+          if (epoch !== connectEpoch) return
+          upsertAlert(alert)
+        },
+        onChat: (message) => {
+          if (epoch !== connectEpoch) return
+          upsertMessage(message)
+        },
+        onHqOrder: (order) => {
+          if (epoch !== connectEpoch) return
+          activeOrder.value = { ...order }
+          persistState()
+        },
+        onMapState: (incoming) => {
+          if (epoch !== connectEpoch) return
+          applyIncomingMapState(incoming)
+        },
+        onFullSync: (payload) => {
+          if (epoch !== connectEpoch) return
+          applyFullSync(payload)
+        },
+      })
     }
 
-    await p2pService.leaveRoom()
-    if (epoch !== connectEpoch) return
-
-    roomId.value = normalizedRoomId
-    role.value = targetRole
-    peers.value = []
-
-    await hydrateFromStorage(normalizedRoomId, epoch)
-    if (epoch !== connectEpoch) return
-
-    status.value = 'connecting'
-
-    await p2pService.joinRoom(normalizedRoomId, {
-      onPeerJoin: (peerId) => {
-        if (epoch !== connectEpoch) return
-
-        if (!peers.value.includes(peerId)) {
-          peers.value = [...peers.value, peerId]
-        }
-        status.value = 'connected'
-
-        if (role.value === 'explorer') {
-          void p2pService.sendFullSync(buildFullSyncPayload(), peerId)
-        }
-      },
-      onPeerLeave: (peerId) => {
-        if (epoch !== connectEpoch) return
-
-        peers.value = peers.value.filter((id) => id !== peerId)
-        if (peers.value.length === 0 && status.value !== 'disconnected') {
-          status.value = 'connecting'
-        }
-      },
-      onTelemetry: (data) => {
-        if (epoch !== connectEpoch) return
-        applyTelemetryPoint(data)
-      },
-      onChecklist: (payload) => {
-        if (epoch !== connectEpoch) return
-        applyChecklistPayload(payload)
-      },
-      onAlert: (alert) => {
-        if (epoch !== connectEpoch) return
-        upsertAlert(alert)
-      },
-      onChat: (message) => {
-        if (epoch !== connectEpoch) return
-        upsertMessage(message)
-      },
-      onHqOrder: (order) => {
-        if (epoch !== connectEpoch) return
-        activeOrder.value = { ...order }
-        persistState()
-      },
-      onFullSync: (payload) => {
-        if (epoch !== connectEpoch) return
-        applyFullSync(payload)
-      },
+    const promise = runConnect().finally(() => {
+      if (inFlightPromise === promise) {
+        inFlightPromise = null
+        inFlightKey = null
+      }
     })
+    inFlightPromise = promise
+    await promise
+  }
+
+  async function ensureConnected(targetRole: Role, preferredRoomId?: string): Promise<void> {
+    const targetRoom = (
+      preferredRoomId?.trim() ||
+      roomId.value ||
+      readStoredRoomId() ||
+      DEFAULT_ROOM_ID
+    ).toUpperCase()
+
+    const requestKey = `${targetRole}:${targetRoom}`
+    if (inFlightPromise && inFlightKey === requestKey) {
+      await inFlightPromise
+      return
+    }
+
+    if (
+      status.value !== 'disconnected' &&
+      role.value === targetRole &&
+      roomId.value === targetRoom
+    ) {
+      return
+    }
+
+    await connect(targetRoom, targetRole)
   }
 
   async function disconnect(): Promise<void> {
@@ -329,6 +499,97 @@ export const useMissionStore = defineStore('mission', () => {
     applyTelemetryPoint(point)
     await p2pService.sendTelemetry(point)
     return point
+  }
+
+  async function syncExplorerPosition(
+    coords: [number, number],
+    gpsStatus: 'loading' | 'live' | 'fallback',
+    traveledMeters: number,
+  ): Promise<void> {
+    const now = Date.now()
+    const next: MapSyncState = {
+      ...cloneMapState(mapState.value),
+      explorerCoords: [coords[0], coords[1]],
+      gpsStatus,
+      traveledMeters,
+      updatedAt: now,
+    }
+    mapState.value = next
+    persistState()
+    await p2pService.sendMapState(next)
+  }
+
+  async function setSharedDestination(input: SharedDestinationInput): Promise<SharedDestination> {
+    const now = Date.now()
+    const destination: SharedDestination = {
+      label: input.label,
+      coords: [input.coords[0], input.coords[1]],
+      source: input.source,
+      setBy: role.value,
+      updatedAt: now,
+    }
+
+    const next: MapSyncState = {
+      ...cloneMapState(mapState.value),
+      destination,
+      destinationUpdatedAt: now,
+      updatedAt: Math.max(mapState.value.updatedAt, now),
+    }
+
+    mapState.value = next
+    persistState()
+    await p2pService.sendMapState(next)
+    return destination
+  }
+
+  async function clearSharedDestination(): Promise<void> {
+    const now = Date.now()
+    const next: MapSyncState = {
+      ...cloneMapState(mapState.value),
+      destination: null,
+      destinationUpdatedAt: now,
+      updatedAt: Math.max(mapState.value.updatedAt, now),
+    }
+
+    mapState.value = next
+    persistState()
+    await p2pService.sendMapState(next)
+  }
+
+  async function addSharedMarker(input: SharedMarkerInput): Promise<SharedMapMarker> {
+    const now = Date.now()
+    const marker: SharedMapMarker = {
+      id: generateId('pin'),
+      kind: input.kind,
+      label: input.label.trim() || 'Repère tactique',
+      details: input.details.trim(),
+      coords: [input.coords[0], input.coords[1]],
+      createdBy: role.value,
+      timestamp: now,
+    }
+
+    const next = cloneMapState(mapState.value)
+    next.markers = [...next.markers, marker]
+    next.updatedAt = Math.max(next.updatedAt, now)
+
+    mapState.value = next
+    persistState()
+    await p2pService.sendMapState(next)
+    return marker
+  }
+
+  async function removeSharedMarker(id: string): Promise<void> {
+    const now = Date.now()
+    const next = cloneMapState(mapState.value)
+    next.markers = next.markers.filter((marker) => marker.id !== id)
+    if (!next.removedMarkerIds.includes(id)) {
+      next.removedMarkerIds = [...next.removedMarkerIds, id]
+    }
+    next.updatedAt = Math.max(next.updatedAt, now)
+
+    mapState.value = next
+    persistState()
+    await p2pService.sendMapState(next)
   }
 
   async function toggleChecklistItem(id: string): Promise<void> {
@@ -443,6 +704,7 @@ export const useMissionStore = defineStore('mission', () => {
     alerts,
     messages,
     activeOrder,
+    mapState,
 
     // Getters
     isConnected,
@@ -452,11 +714,17 @@ export const useMissionStore = defineStore('mission', () => {
 
     // Lifecycle actions
     connect,
+    ensureConnected,
     disconnect,
     clearLocalData,
 
     // Domain actions
     publishTelemetry,
+    syncExplorerPosition,
+    setSharedDestination,
+    clearSharedDestination,
+    addSharedMarker,
+    removeSharedMarker,
     toggleChecklistItem,
     syncChecklist,
     sendAlert,

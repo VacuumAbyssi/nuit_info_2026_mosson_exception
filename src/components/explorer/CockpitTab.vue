@@ -1,19 +1,44 @@
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import InventoryManager from '@/components/InventoryManager.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
+import { useMissionStore } from '@/stores/missionStore'
+import { useNavigationStore } from '@/stores/navigation'
 import { useWeatherStore } from '@/stores/weather'
 
 defineEmits<{
   triggerCritical: []
 }>()
 
+const missionStore = useMissionStore()
+const navigationStore = useNavigationStore()
 const weatherStore = useWeatherStore()
+
+const clockLabel = ref(formatClock())
+let clockTimer: ReturnType<typeof setInterval> | null = null
+
+function formatClock(): string {
+  return new Date().toLocaleTimeString('fr-FR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+}
 
 onMounted(() => {
   weatherStore.initWeather()
+  clockTimer = setInterval(() => {
+    clockLabel.value = formatClock()
+  }, 1000)
+})
+
+onBeforeUnmount(() => {
+  if (clockTimer !== null) {
+    clearInterval(clockTimer)
+    clockTimer = null
+  }
 })
 
 const weatherMetrics = computed(() => {
@@ -53,15 +78,38 @@ const stormRiskLabel = computed(() => {
   if (pct >= 25) return `Modéré (${pct}%)`
   return `Faible (${pct}%)`
 })
+
+const waterPct = computed(() => missionStore.telemetry?.waterLevel ?? 70)
+const waterLiters = computed(() => ((waterPct.value / 100) * 6).toFixed(1))
+const foodPct = computed(() => missionStore.telemetry?.foodLevel ?? 75)
+const foodPacks = computed(() => Math.round((foodPct.value / 100) * 4))
+const globalBatteryPct = computed(() => missionStore.telemetry?.globalBattery ?? 84)
+
+function handleToggleStorm() {
+  weatherStore.toggleStormSimulation()
+  if (weatherStore.stormSimulated) {
+    const [lat, lng] = navigationStore.userCoords
+    void missionStore.sendAlert({
+      type: 'storm',
+      severity: 'warning',
+      message: 'Orage de sable imminent détecté sur le secteur explorateur.',
+      lat,
+      lng,
+    })
+  }
+}
 </script>
 
 <template>
   <div class="space-y-3 p-3 pb-36">
-    <div class="px-1">
-      <span class="tech-label">
-        Jour 06 · {{ weatherStore.gpsMode === 'live' ? 'Position GPS réelle' : 'Secteur Kuiseb' }}
-      </span>
-      <h1 class="text-xl font-bold">Cockpit explorateur</h1>
+    <div class="flex items-end justify-between px-1">
+      <div>
+        <span class="tech-label">
+          Jour 06 · {{ weatherStore.gpsMode === 'live' ? 'Position GPS réelle' : 'Secteur Kuiseb' }}
+        </span>
+        <h1 class="text-xl font-bold">Cockpit explorateur</h1>
+      </div>
+      <span class="font-mono text-xs font-semibold">{{ clockLabel }}</span>
     </div>
 
     <AppPanel :class="panelBorderClass">
@@ -152,7 +200,7 @@ const stormRiskLabel = computed(() => {
               ? 'border-rose-400 bg-rose-50 text-rose-700'
               : 'border-slate-300 bg-white text-slate-900',
           ]"
-          @click="weatherStore.toggleStormSimulation()"
+          @click="handleToggleStorm"
         >
           {{ weatherStore.stormSimulated ? 'Revenir météo réelle' : 'Simuler orage' }}
         </button>
@@ -161,7 +209,31 @@ const stormRiskLabel = computed(() => {
 
     <WeatherForecastSection />
 
-    <InventoryManager />
+    <AppPanel class="space-y-5 p-4">
+      <div>
+        <span class="tech-label">Autonomie mission</span>
+        <h2 class="font-bold">Ressources vitales</h2>
+      </div>
+      <VitalGauge
+        label="Eau restante"
+        :value="`${waterLiters} L / 6.0 L`"
+        :pct="waterPct"
+        tone="sky"
+        icon="droplet"
+      />
+      <VitalGauge
+        label="Rations nourriture"
+        :value="`${foodPacks} / 4`"
+        :pct="foodPct"
+        icon="food"
+      />
+      <VitalGauge
+        label="Batterie globale"
+        :value="`${globalBatteryPct} %`"
+        :pct="globalBatteryPct"
+        icon="battery"
+      />
+    </AppPanel>
 
     <button
       type="button"
