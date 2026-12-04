@@ -65,7 +65,12 @@ const bannerMeta = computed(() => {
         <AppBrand compact />
       </button>
       <div class="text-right">
-        <div :class="['flex items-center justify-end gap-1.5 text-[11px] font-bold', statusMeta.className]">
+        <div
+          :class="[
+            'flex items-center justify-end gap-1.5 text-[11px] font-bold',
+            statusMeta.className,
+          ]"
+        >
           <span class="status-dot" />
           {{ statusMeta.text }}
         </div>

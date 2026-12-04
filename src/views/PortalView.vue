@@ -12,6 +12,7 @@ const router = useRouter()
 const missionStore = useMissionStore()
 
 const copied = ref(false)
+const copyFailed = ref(false)
 const roomCode = ref(missionStore.roomId || DEFAULT_ROOM_ID)
 
 const normalizedRoomCode = computed(() => roomCode.value.trim().toUpperCase() || DEFAULT_ROOM_ID)
@@ -24,21 +25,31 @@ const shareLink = computed(() => {
   return `${base}#/qg/${normalizedRoomCode.value}`
 })
 
+function resetCopyState() {
+  copied.value = false
+  copyFailed.value = false
+}
+
 function randomizeCode() {
   const num = Math.floor(10 + Math.random() * 89)
   roomCode.value = `NAMIB-${num}`
-  copied.value = false
+  resetCopyState()
 }
 
 async function copyShareLink() {
+  copied.value = false
+  copyFailed.value = false
+
   if (typeof navigator !== 'undefined' && navigator.clipboard) {
     try {
       await navigator.clipboard.writeText(shareLink.value)
+      copied.value = true
+      return
     } catch {
       // Clipboard API may be unavailable in non-HTTPS contexts
     }
   }
-  copied.value = true
+  copyFailed.value = true
 }
 
 async function launchSession(targetRole: Role) {
@@ -124,7 +135,9 @@ async function launchSession(targetRole: Role) {
             <h2 class="font-bold">Code de salle P2P</h2>
           </div>
           <span class="status-pill">
-            {{ missionStore.status === 'connected' ? `CONNECTÉ (${missionStore.peerCount})` : 'PRÊT' }}
+            {{
+              missionStore.status === 'connected' ? `CONNECTÉ (${missionStore.peerCount})` : 'PRÊT'
+            }}
           </span>
         </div>
 
@@ -135,7 +148,7 @@ async function launchSession(targetRole: Role) {
             aria-label="Code de salle P2P"
             placeholder="NAMIB-42"
             class="min-h-12 flex-1 rounded-lg border border-slate-300 bg-white px-4 font-mono font-bold uppercase text-slate-950 outline-none focus:border-sky-600"
-            @input="copied = false"
+            @input="resetCopyState"
           />
           <button
             type="button"
@@ -157,10 +170,16 @@ async function launchSession(targetRole: Role) {
               @click="copyShareLink"
             >
               <AppIcon name="copy" class="h-4 w-4" />
-              {{ copied ? 'Lien copié' : 'Copier le lien' }}
+              {{
+                copied
+                  ? 'Lien copié'
+                  : copyFailed
+                    ? 'Copie indisponible (HTTPS requis)'
+                    : 'Copier le lien'
+              }}
             </button>
           </div>
-          <QrCodeBox />
+          <QrCodeBox :value="shareLink" />
         </div>
 
         <button

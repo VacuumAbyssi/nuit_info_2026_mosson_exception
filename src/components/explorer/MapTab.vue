@@ -45,7 +45,10 @@ function clearDestination() {
       </div>
     </div>
 
-    <div v-if="navigationStore.destination" class="m-3 rounded-xl border border-slate-300 bg-white p-3 shadow-sm">
+    <div
+      v-if="navigationStore.destination"
+      class="m-3 rounded-xl border border-slate-300 bg-white p-3 shadow-sm"
+    >
       <div class="flex items-start justify-between gap-2">
         <div class="min-w-0">
           <span class="tech-label text-sky-700">

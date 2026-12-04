@@ -89,10 +89,8 @@ export const useNavigationStore = defineStore('navigation', () => {
       ...next,
       coords: [next.coords[0], next.coords[1]],
     }
-    if (!destinationOriginCoords.value) {
-      destinationOriginCoords.value = [...userCoords.value]
-      legStartTraveledMeters.value = traveledMeters.value
-    }
+    destinationOriginCoords.value = [...userCoords.value]
+    legStartTraveledMeters.value = traveledMeters.value
   }
 
   function clearDestination() {

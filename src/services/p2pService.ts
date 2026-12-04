@@ -1,5 +1,5 @@
-import { joinRoom as trysteroJoinRoom, selfId } from 'trystero'
-import type { MessageAction, PeerTarget, Room } from 'trystero'
+import { joinRoom as trysteroJoinRoom, selfId } from '@trystero-p2p/mqtt'
+import type { MessageAction, PeerTarget, Room } from '@trystero-p2p/mqtt'
 import type {
   ChatMessage,
   ChecklistItem,
@@ -15,8 +15,7 @@ import type {
 export const P2P_APP_ID = 'namib-link-p2p-v1'
 
 export type ChecklistPayload =
-  | { mode: 'full'; items: ChecklistItem[] }
-  | { mode: 'toggle'; id: string; done: boolean }
+  { mode: 'full'; items: ChecklistItem[] } | { mode: 'toggle'; id: string; done: boolean }
 
 export interface P2pEventHandlers {
   onPeerJoin?: (peerId: string) => void
@@ -56,8 +55,7 @@ type ChecklistItemWire = {
 }
 
 type ChecklistWirePayload =
-  | { mode: 'full'; items: ChecklistItemWire[] }
-  | { mode: 'toggle'; id: string; done: boolean }
+  { mode: 'full'; items: ChecklistItemWire[] } | { mode: 'toggle'; id: string; done: boolean }
 
 type MissionAlertWirePayload = {
   id: string
@@ -383,9 +381,7 @@ function toMapStateWire(state: MapSyncState): MapSyncWirePayload {
 
 function fromMapStateWire(wire: MapSyncWirePayload): MapSyncState {
   return {
-    explorerCoords: wire.explorerCoords
-      ? [wire.explorerCoords.lat, wire.explorerCoords.lng]
-      : null,
+    explorerCoords: wire.explorerCoords ? [wire.explorerCoords.lat, wire.explorerCoords.lng] : null,
     gpsStatus: wire.gpsStatus,
     traveledMeters: wire.traveledMeters,
     destination: wire.destination ? fromDestinationWire(wire.destination) : null,
@@ -633,10 +629,7 @@ export async function sendMapState(state: MapSyncState, targetPeerId?: string): 
   }
 }
 
-export async function sendFullSync(
-  payload: FullSyncPayload,
-  targetPeerId?: string,
-): Promise<void> {
+export async function sendFullSync(payload: FullSyncPayload, targetPeerId?: string): Promise<void> {
   if (!channels) return
 
   try {

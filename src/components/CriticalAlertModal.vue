@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useMissionStore } from '@/stores/missionStore'
 import AppIcon from './AppIcon.vue'
 
@@ -8,10 +8,86 @@ const emit = defineEmits<{
 }>()
 
 const missionStore = useMissionStore()
+const audioActive = ref(false)
+const vibrationActive = ref(false)
+
+let audioCtx: AudioContext | null = null
+let beepTimer: ReturnType<typeof setInterval> | null = null
+
+function playAlertTone() {
+  if (typeof window === 'undefined') return
+  const AudioCtx =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+  if (!AudioCtx) return
+
+  try {
+    if (!audioCtx) {
+      audioCtx = new AudioCtx()
+    }
+    if (audioCtx.state === 'suspended') {
+      void audioCtx.resume()
+    }
+    const osc = audioCtx.createOscillator()
+    const gain = audioCtx.createGain()
+    osc.type = 'sine'
+    osc.frequency.value = 880
+    gain.gain.setValueAtTime(0.08, audioCtx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.25)
+    osc.connect(gain)
+    gain.connect(audioCtx.destination)
+    osc.start()
+    osc.stop(audioCtx.currentTime + 0.26)
+    audioActive.value = true
+  } catch {
+    audioActive.value = false
+  }
+}
+
+function stopAlertFeedback() {
+  if (beepTimer !== null) {
+    clearInterval(beepTimer)
+    beepTimer = null
+  }
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    navigator.vibrate(0)
+  }
+  if (audioCtx) {
+    void audioCtx.close().catch(() => {})
+    audioCtx = null
+  }
+}
+
+onMounted(() => {
+  playAlertTone()
+  beepTimer = setInterval(playAlertTone, 2000)
+
+  if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+    try {
+      vibrationActive.value = navigator.vibrate([300, 150, 300])
+    } catch {
+      vibrationActive.value = false
+    }
+  }
+})
+
+onBeforeUnmount(() => {
+  stopAlertFeedback()
+})
+
+const unacknowledgedCriticalAlerts = computed(() =>
+  missionStore.unacknowledgedAlerts.filter((a) => a.severity === 'critical'),
+)
 
 const latestCriticalAlert = computed(() => {
-  const unacked = missionStore.unacknowledgedAlerts.filter((a) => a.severity === 'critical')
+  const unacked = unacknowledgedCriticalAlerts.value
   return unacked[unacked.length - 1] ?? null
+})
+
+const showRobotEta = computed(() => {
+  const action = missionStore.activeOrder?.action
+  if (action) return action === 'recall_qrx16'
+  return true
 })
 
 const orderTitle = computed(() => {
@@ -33,11 +109,14 @@ const heartRateDisplay = computed(() => missionStore.telemetry?.heartRate ?? 164
 const vigilanceDisplay = computed(() => missionStore.telemetry?.vigilance ?? 32)
 
 async function confirmAndClose() {
-  if (latestCriticalAlert.value) {
-    await missionStore.acknowledgeAlert(latestCriticalAlert.value.id)
+  stopAlertFeedback()
+  for (const alert of unacknowledgedCriticalAlerts.value) {
+    await missionStore.acknowledgeAlert(alert.id)
   }
   if (missionStore.activeOrder) {
-    await missionStore.sendMessage(`Explorateur : ordre « ${missionStore.activeOrder.action} » confirmé.`)
+    await missionStore.sendMessage(
+      `Explorateur : ordre « ${missionStore.activeOrder.action} » confirmé.`,
+    )
     missionStore.clearActiveOrder()
   }
   emit('close')
@@ -47,11 +126,17 @@ async function confirmAndClose() {
 <template>
   <div class="fixed inset-0 z-50 overflow-y-auto bg-rose-50">
     <div class="mx-auto min-h-screen max-w-[390px] bg-rose-50">
-      <div class="bg-rose-600 px-4 py-4 text-center text-sm font-extrabold tracking-wide text-white">
+      <div
+        class="bg-rose-600 px-4 py-4 text-center text-sm font-extrabold tracking-wide text-white"
+      >
         ALERTE CRITIQUE
         <br />
         <span class="text-[10px]">
-          {{ missionStore.activeOrder ? 'ORDRE PRIORITAIRE STAR COMMAND' : 'COUP DE CHALEUR & BAISSE VIGILANCE' }}
+          {{
+            missionStore.activeOrder
+              ? 'ORDRE PRIORITAIRE STAR COMMAND'
+              : 'COUP DE CHALEUR & BAISSE VIGILANCE'
+          }}
         </span>
       </div>
 
@@ -62,7 +147,7 @@ async function confirmAndClose() {
           <AppIcon name="volume" />
           WebAudio
           <br />
-          880 Hz actif
+          {{ audioActive ? '880 Hz actif' : '880 Hz prêt' }}
         </div>
         <div
           class="flex min-h-16 items-center gap-2 rounded-xl border border-rose-300 bg-white p-3 text-xs font-bold text-rose-700"
@@ -70,7 +155,7 @@ async function confirmAndClose() {
           <AppIcon name="vibrate" />
           Vibreur
           <br />
-          actif
+          {{ vibrationActive ? 'actif' : 'non supporté' }}
         </div>
       </div>
 
@@ -105,7 +190,9 @@ async function confirmAndClose() {
           <p class="mt-2 text-base font-extrabold leading-6">
             {{ orderMessage }}
           </p>
-          <span class="mt-2 block font-mono text-sm font-bold text-sky-700">ETA QrX16 : 04 MIN</span>
+          <span v-if="showRobotEta" class="mt-2 block font-mono text-sm font-bold text-sky-700">
+            ETA QrX16 : 04 MIN
+          </span>
         </div>
 
         <button

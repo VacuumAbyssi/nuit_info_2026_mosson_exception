@@ -1,6 +1,6 @@
 # Documentation Technique — NAMIB-LINK (`nuit_info_2026_mosson_exception`)
 
-Interface de télémétrie et de supervision de mission en environnement désertique (**Light Tactical System**), construite avec **Vue 3**, **TypeScript**, **Vue Router**, **Pinia**, **Tailwind CSS v4**, **Leaflet (OpenStreetMap)** et l’API **Open-Meteo**.
+Interface de télémétrie, de supervision de mission et de communication P2P sans serveur en environnement désertique (**Light Tactical System**), construite avec **Vue 3**, **TypeScript**, **Vue Router** (`createWebHashHistory`), **Pinia**, **Tailwind CSS v4**, **Leaflet (OpenStreetMap)**, **WebRTC via `@trystero-p2p/mqtt`**, **IndexedDB (`idb-keyval`)** et l’API **Open-Meteo**.
 
 ---
 
@@ -9,21 +9,23 @@ Interface de télémétrie et de supervision de mission en environnement désert
 | Outil / Lib | Version (`package.json`) | Rôle |
 | --- | --- | --- |
 | **Vue** | `^3.5.42` | Framework UI (`<script setup lang="ts">`) |
-| **Vue Router** | `^5.3.1` | Routage multi-vues et onglets Explorateur |
-| **Pinia** | `^4.0.3` | État partagé (chat QG, météo & géolocalisation) |
-| **Tailwind CSS** | `^4.3.5` (`@tailwindcss/vite`) | Styles utilitaires & thème |
-| **Leaflet** | `^1.9.4` (`@types/leaflet`) | Carte interactive OpenStreetMap |
+| **Vue Router** | `^5.3.1` | Routage hash (`createWebHashHistory`) pour hébergement statique |
+| **Pinia** | `^4.0.3` | Stores réactifs (`missionStore`, `chat`, `weather`, `navigation`, `inventory`) |
+| **@trystero-p2p/mqtt** | `^0.26.0` | Signalisation MQTT + tunnels WebRTC P2P sans back-end |
+| **idb-keyval** | `^6.3.0` | Persistance locale IndexedDB (architecture Local-First) |
+| **Tailwind CSS** | `^4.3.5` (`@tailwindcss/vite`) | Styles utilitaires & thème clair haute lisibilité solaire |
+| **Leaflet** | `^1.9.4` (`@types/leaflet`) | Carte interactive OpenStreetMap + overlays tactiques |
 | **Vite** | `^8.2.2` | Serveur de développement & build |
 | **TypeScript / vue-tsc** | `~6.0.0` / `^3.3.11` | Typage strict (`noUncheckedIndexedAccess: true`) |
 | **Oxlint + ESLint + Prettier** | `~1.82.0` / `^10.10.0` / `3.9.6` | Linting et formatage |
 
-> **Configuration IDE :** [tsconfig.app.json](tsconfig.app.json) et [tsconfig.node.json](tsconfig.node.json) étendent respectivement `./node_modules/@vue/tsconfig/tsconfig.dom.json` et `./node_modules/@tsconfig/node24/tsconfig.json`. Les types des imports `.vue` sont déclarés dans [env.d.ts](env.d.ts). Le workspace recommande `Vue.volar` dans [.vscode/extensions.json](.vscode/extensions.json) et configure `typescript.tsdk` dans `.vscode/settings.json`.
+> **Configuration IDE :** [tsconfig.app.json](tsconfig.app.json) et [tsconfig.node.json](tsconfig.node.json) étendent respectivement `./node_modules/@vue/tsconfig/tsconfig.dom.json` et `./node_modules/@tsconfig/node24/tsconfig.json`. Les types des imports `.vue` sont déclarés dans [env.d.ts](env.d.ts). Le workspace recommande `Vue.volar` dans [.vscode/extensions.json](.vscode/extensions.json).
 
 ---
 
 ## 2. Démarrage rapide & commandes
 
-Prérequis : **Node.js** `^22.18.0 || >=24.12.0`
+Prérequis : **Node.js** `^22.18.0 || >=24.12.0` (image Docker LTS `node:24-alpine` dans [docker/Dockerfile](docker/Dockerfile)).
 
 ```sh
 # 1. Installer les dépendances
@@ -51,61 +53,71 @@ npm run format
 
 ```text
 src/
-├── App.vue                         # Racine : <RouterView /> + widget global <QgChatWidget />
+├── App.vue                         # Racine : <RouterView /> + widget flottant <QgChatWidget />
 ├── main.ts                         # Montage Vue + Pinia + Router + CSS global
 ├── assets/
 │   └── main.css                    # Polices (Space Grotesk, JetBrains Mono), Tailwind v4 & classes tactiques
 ├── types/
-│   └── ui.ts                       # Types partagés : IconName, ExplorerTabId
+│   ├── mission.ts                  # Contrats de données P2P, télémétrie, alertes, ordres, carte & check-list
+│   └── ui.ts                       # Types UI partagés : IconName, ExplorerTabId
 ├── router/
-│   └── index.ts                    # Déclaration des routes
+│   └── index.ts                    # Déclaration des routes (createWebHashHistory)
+├── services/
+│   ├── p2pService.ts               # Wrapper @trystero-p2p/mqtt (7 canaux WebRTC typés + STUN/TURN)
+│   └── storageService.ts           # Persistance IndexedDB (idb-keyval) par roomId avec debounce 300 ms
 ├── data/
-│   ├── chatSuggestions.ts          # Suggestions rapides & messages initiaux du chat QG
-│   └── mapMarkers.ts               # Points de survie désert, tracé, zone danger & calcul Haversine
+│   ├── chatSuggestions.ts          # Suggestions rapides du chat QG
+│   └── mapMarkers.ts               # Points de survie désert, tracé, zone danger, Haversine, cap & ETA
 ├── stores/
-│   ├── chat.ts                     # Store Pinia du chat QG (historique + état ouvert/fermé)
-│   ├── weather.ts                  # Store Pinia météo Open-Meteo + prévisions 3 jours + score de risque
-│   └── counter.ts                  # Store exemple initial du template Vue
+│   ├── missionStore.ts             # Store principal P2P + Local-First (télémétrie, alertes, ordres, check-list, chat, carte)
+│   ├── chat.ts                     # Projection UI du chat QG synchronisé via missionStore
+│   ├── inventory.ts                # Inventaire interactif eau & rations (localStorage + sync P2P via ExplorerView)
+│   ├── navigation.ts               # Position GPS, distance parcourue/restante, cap, ETA & destination
+│   └── weather.ts                  # Météo Open-Meteo + prévisions 3 jours + score de risque
 ├── views/
-│   ├── PortalView.vue              # Accueil / Portail (code salle P2P, QR code, accès modes)
-│   ├── ExplorerView.vue            # Interface mobile Explorateur (390px) avec 4 onglets routés
-│   ├── StarCommandView.vue         # Interface desktop QG Star Command (3 colonnes)
-│   └── DesignSystemView.vue        # Page Design System (couleurs, typo, boutons, badges)
+│   ├── PortalView.vue              # Accueil / Portail (code salle P2P, lien partageable, aperçu QR, accès modes)
+│   ├── ExplorerView.vue            # Interface mobile Explorateur (390px) avec 4 onglets routés & boucle télémétrie
+│   ├── StarCommandView.vue         # Interface desktop QG Star Command (3 colonnes responsive)
+│   ├── DesignSystemView.vue        # Page Design System (Light Tactical System)
+│   └── P2pDebugView.vue            # Vue de diagnostic et test multi-onglets WebRTC/MQTT
 └── components/
     ├── AppBrand.vue                # Logo + titre NAMIB-LINK
     ├── AppIcon.vue                 # Bibliothèque d’icônes SVG inline typées via IconName
     ├── AppPanel.vue                # Carte conteneur blanche bordée standard
     ├── BottomNav.vue               # Barre de navigation basse des 4 onglets Explorateur
     ├── ChatComposer.vue            # Zone d’écriture + barre de suggestions rapides
-    ├── ChatMessage.vue             # Bulle de message (QG / VOUS)
-    ├── CriticalAlertModal.vue      # Modale plein écran d’alerte critique (coup de chaleur)
-    ├── MapMarker.vue               # Ancien composant marqueur SVG (remplacé par Leaflet dans TacticalMap)
+    ├── ChatMessage.vue             # Bulle de message (QG / VOUS / EXPLORATEUR)
+    ├── CriticalAlertModal.vue      # Modale plein écran d’alerte critique (WebAudio 880 Hz + vibreur + acquittement)
+    ├── InventoryManager.vue        # Gestionnaire interactif d’eau, rations et affichage batteries
     ├── PriorityCommand.vue         # Bouton d’ordre prioritaire pour le QG
-    ├── QgChatWidget.vue            # Bouton flottant + fenêtre de chat QG globale
-    ├── QrCodeBox.vue               # Grille QR code visuelle du portail
-    ├── StatusHeader.vue            # En-tête mobile sticky + bandeau MISSION NOMINALE
-    ├── TacticalMap.vue             # Carte interactive OpenStreetMap (Leaflet) + GPS réel
-    ├── TelemetrySparkline.vue      # Courbe SVG pour pouls / vigilance
-    ├── VitalGauge.vue              # Jauge de ressources (eau, rations, batterie)
+    ├── QgChatWidget.vue            # Bouton flottant + fenêtre de chat QG (vues Explorateur)
+    ├── QrCodeBox.vue               # Aperçu visuel déterministe du code de salle P2P
+    ├── StatusHeader.vue            # En-tête mobile sticky + bandeau statut / alertes / ordre QG
+    ├── TacticalMap.vue             # Carte interactive OpenStreetMap (Leaflet) + GPS réel + repères/destinations P2P
+    ├── TelemetrySparkline.vue      # Courbe SVG dynamique pour pouls / vigilance / vitesse / batterie
+    ├── VitalGauge.vue              # Jauge de ressources (eau, rations, batterie, Visor)
     ├── WeatherForecastSection.vue  # Section prévisions météo sur les 3 prochains jours
     └── explorer/
-        ├── CockpitTab.vue          # Onglet Cockpit (aide à la décision, météo, prévisions, jauges, SOS)
-        ├── MapTab.vue              # Onglet Carte (TacticalMap + bandeau distance/cap/ETA)
-        ├── VisorTab.vue            # Onglet Lunettes IoT (Namib-Visor Gen-2 + seuils)
-        └── ChecklistTab.vue        # Onglet Check-list & QG (liste cochable + chat synchronisé)
+        ├── CockpitTab.vue          # Onglet Cockpit (aide à la décision, météo, prévisions, InventoryManager, SOS)
+        ├── MapTab.vue              # Onglet Carte (TacticalMap + bandeau distance/cap/ETA + destination active)
+        ├── VisorTab.vue            # Onglet Lunettes IoT (Namib-Visor Gen-2 + courbes 60 pts + simulation seuil)
+        └── ChecklistTab.vue        # Onglet Check-list & QG (liste cochable P2P + chat synchronisé)
 ```
 
 ---
 
 ## 4. Routes de l’application (`src/router/index.ts`)
 
+Le routeur utilise `createWebHashHistory()` afin de fonctionner sur tout hébergement statique sans réécriture serveur.
+
 | Route | Nom | Vue | Description |
 | --- | --- | --- | --- |
 | `/` | `portal` | `PortalView.vue` | Portail d’entrée : choix du mode, code salle P2P, partage |
-| `/explorateur` | — | *Redirection* | Redirige automatiquement vers `/explorateur/cockpit` |
+| `/explorateur` | — | *Redirection* | Redirige automatiquement vers `/explorateur/cockpit` (en conservant `query`) |
 | `/explorateur/:tab` | `explorer` | `ExplorerView.vue` | Onglets valides : `cockpit`, `carte`, `lunettes`, `checklist-qg` |
-| `/qg` | `qg` | `StarCommandView.vue` | Écran large de supervision Star Command |
+| `/qg/:roomId?` | `qg` | `StarCommandView.vue` | Supervision desktop Star Command (rejoint automatiquement `roomId` si présent) |
 | `/system` | `system` | `DesignSystemView.vue` | Documentation visuelle Light Tactical System |
+| `/debug-p2p` | `debug-p2p` | `P2pDebugView.vue` | Console de diagnostic WebRTC/MQTT & IndexedDB |
 | `/:pathMatch(.*)*` | — | *Redirection* | Toute route inconnue redirige vers `/` |
 
 ---
@@ -113,72 +125,66 @@ src/
 ## 5. Détail des fonctionnalités implémentées
 
 ### A. Accueil / Portail (`src/views/PortalView.vue`)
-- Cartes de navigation vers **Mode Explorateur** (`/explorateur`) et **Mode QG Star Command** (`/qg`).
+- Cartes de navigation vers **Mode Explorateur** (`/explorateur/cockpit?room=<CODE>`) et **Mode QG Star Command** (`/qg/<CODE>`).
 - Bouton **Design system** dans l’en-tête (`/system`).
-- Bloc **Code de salle P2P** initialisé à `NAMIB-42` avec :
+- Bloc **Code de salle P2P** initialisé à `NAMIB-42` (ou à la dernière salle en `sessionStorage`) avec :
   - Bouton **Générer aléatoirement** (`NAMIB-10` à `NAMIB-98`).
-  - Lien partageable `namib-link.app/#/qg/<CODE>` + bouton **Copier le lien** (via `navigator.clipboard.writeText`).
-  - Aperçu QR code (`QrCodeBox.vue`) et bouton **Lancer la session P2P** vers l’Explorateur.
+  - Lien partageable `#/qg/<CODE>` + bouton **Copier le lien** (via `navigator.clipboard.writeText` avec gestion d’échec hors HTTPS).
+  - Aperçu visuel déterministe (`QrCodeBox.vue`) dérivé du lien de partage et bouton **Lancer la session P2P**.
 
 ### B. Mode Explorateur (`src/views/ExplorerView.vue`)
-Simule un viewport mobile (`max-w-[390px]`) avec `StatusHeader` en haut (clic sur le logo pour revenir au portail) et `BottomNav` en bas pour naviguer entre les 4 onglets :
+Simule un viewport mobile (`max-w-[390px]`) avec `StatusHeader` en haut et `BottomNav` en bas. Une boucle de télémétrie publie toutes les 2,5 s sur le canal P2P `telemetry` (et immédiatement lors d’un changement d’inventaire) :
 
 1. **Cockpit (`CockpitTab.vue`)**
-   - **Aide à la décision** : score sur 100 (`FAIBLE`, `VIGILANCE` ou `CRITIQUE`) et conseil calculés dynamiquement à partir de la météo réelle ou simulée.
-   - **Météo en direct (Open-Meteo)** : température de l’air, température du sol, vent (`km/h` + direction cardinale), humidité, condition météo, bouton d’actualisation manuelle et bouton **Simuler orage** (bascule simulation / météo réelle).
+   - **Aide à la décision** : score sur 100 (`FAIBLE`, `VIGILANCE` ou `CRITIQUE`) et conseil calculés dynamiquement depuis Open-Meteo ou la simulation d’orage.
+   - **Météo en direct (Open-Meteo)** : air, sol, vent, humidité, actualisation manuelle et bouton **Simuler orage** (émet une alerte `storm` P2P vers le QG).
    - **Prévisions 3 jours (`WeatherForecastSection.vue`)** : prévisions `J+1` à `J+3`.
-   - **Ressources vitales** : jauges eau (`4.2 L / 6.0 L`), rations (`3 / 4`), batterie (`84 %`).
-   - **Bouton fixe `SOS / RAPPEL ROBOT QrX16`** : ouvre `CriticalAlertModal.vue` (`ARRÊT IMMÉDIAT`, pouls `164`, vigilance `32%`, ordre du QG et bouton de confirmation).
+   - **Inventaire interactif (`InventoryManager.vue` + `useInventoryStore`)** : boutons rapides (`−0.25 L`, `−0.5 L`, `+0.5 L`, `+1 L`, `−0.5`, `−1 ration`, `+1 ration`) et saisie manuelle précise à 2 décimales, persistés localement et **synchronisés en temps réel en P2P vers le QG** via la télémétrie, accompagnés de la jauge **Batterie globale**.
+   - **Bouton fixe `SOS / RAPPEL ROBOT QrX16`** : envoie une alerte critique `sos` géolocalisée en P2P et ouvre `CriticalAlertModal.vue` (bip WebAudio 880 Hz, vibration si supportée, acquittement de toutes les alertes critiques actives).
 
 2. **Carte (`MapTab.vue` + `TacticalMap.vue`)**
-   - Carte interactive **OpenStreetMap** via **Leaflet** (`tile.openstreetmap.org`), zoom, déplacement et échelle métrique (`L.control.scale`).
-   - **Géolocalisation réelle** : utilise `navigator.geolocation.getCurrentPosition` et `watchPosition` au montage.
-     - Si le GPS est autorisé : badge `GPS RÉEL ACTIF` et centrage sur votre position.
-     - Si refusé / indisponible : repli sur le secteur Namib (`-24.7521, 15.2914`, badge `SECTEUR NAMIB`).
-   - **Points clés de survie désert (`src/data/mapMarkers.ts`)** générés autour de la position active (`buildDesertPointsAround`) :
-     - **Source d’eau** (`EAU`) : *Puits Kuiseb* et *Condenseur atmosphérique #2*.
-     - **Nourriture** (`VIVRES`) : *Dépôt nourriture · Cache B2* (rations & électrolytes).
-     - **Abri** (`ABRI`) : *Abri thermique · Faille rocheuse*.
-     - **Camp de Base** (`CAMP`), **Robot mule QrX16** (`ROBOT`), **Station CH2019** (`BALISE`) et **Vipère détectée** (`DANGER` + cercle rouge de `220 m`).
-   - Chaque marqueur possède un popup interactif avec description, distance exacte (formule de Haversine `calculateDistanceMeters`) et coordonnées.
-   - **Boutons rapides** sur la carte : **Ma position** (re-centrage GPS) et raccourcis en bas à droite (**Source d’eau**, **Nourriture**, **Abri ombre**) affichant la distance en direct et centrant la carte sur le point au clic.
+   - Carte interactive **OpenStreetMap** via **Leaflet** avec échelle métrique et couches séparées (trace GPS persistante `trailLayer` + marqueurs/overlays `tacticalLayer` pour préserver les popups ouverts).
+   - **Géolocalisation réelle** (`getCurrentPosition` + `watchPosition`) avec repli Namib (`-24.7521, 15.2914`) et synchronisation P2P de la position (`mapState`).
+   - **Points clés de survie désert (`src/data/mapMarkers.ts`)** ancrés à l’origine de mission (eau, vivres, abri, camp, robot QrX16, balise CH2019, zone vipère `220 m`).
+   - **Recherche de destination (Nominatim)**, placement par **appui long / clic droit**, et **pose/suppression de repères tactiques partagés en P2P** (`danger`, `eau`, `abri`, `ralliement`).
 
 3. **Lunettes IoT (`VisorTab.vue`)**
-   - État du casque *Namib-Visor Gen-2*, 4 cartes métriques (Pouls, Vigilance, Vitesse, Batterie) avec `TelemetrySparkline`, graphique combiné avec ligne de seuil critique, et bouton **Simuler un dépassement de seuil** ouvrant `CriticalAlertModal.vue`.
+   - État *Namib-Visor Gen-2*, 4 cartes métriques (Pouls, Vigilance, Vitesse, Batterie) avec `TelemetrySparkline` alimentées par les 60 derniers points de `missionStore.telemetryHistory`, et bouton **Simuler un dépassement de seuil** (`heatstroke`).
 
 4. **Check-list & QG (`ChecklistTab.vue`)**
-   - 6 éléments regroupés en 3 catégories (`SURVIE`, `ÉNERGIE`, `SÉCURITÉ`) cochables avec progression en temps réel (`X / 6 validés`, pourcentage et barre).
-   - Section **Star Command** connectée au store Pinia `useChatStore()` et au composeur `ChatComposer.vue`.
+   - 6 éléments (`SURVIE`, `ÉNERGIE`, `SÉCURITÉ`) synchronisés en P2P (`checklist`) + chat QG temps réel (`useChatStore` -> `missionStore`).
 
 ### C. QG Star Command (`src/views/StarCommandView.vue`)
-Layout desktop 3 colonnes (`28% / 44% / 28%`) :
-- **Colonne gauche** : fiche explorateur (*Alex Mercer*), télémétrie physiologique (pouls, vigilance, courbes), jauges ressources.
-- **Colonne centrale** : carte interactive `TacticalMap` en mode `desktop`, bandeau météo en direct (`Air`, `Sol`, `Vent`, `Orage`, `Cap`), composant `WeatherForecastSection` en mode `compact` (3 colonnes), barre de progression check-list.
-- **Colonne droite** : journal des événements, 3 boutons d’ordres prioritaires (`PriorityCommand.vue`), et panneau **Communication casque** branché sur `useChatStore()` (envoie en tant que `QG`).
+Layout desktop 3 colonnes responsive (`28fr / 44fr / 28fr` sur `lg+`) :
+- **Colonne gauche** : fiche explorateur, télémétrie physiologique P2P (pouls, vigilance, courbes 60 pts), et 4 jauges `VitalGauge` synchronisées en direct avec l’inventaire et les batteries de l’Explorateur.
+- **Colonne centrale** : `TacticalMap` en mode `hq` (suivi automatique de l’explorateur, assignation de destination partagée, repères P2P, clic sur alerte pour centrer), bandeau météo & navigation (`Air`, `Sol`, `Vent`, `Orage`, `Restante`, `Parcourue`, `Cap`), prévisions 3 jours compactes, progression check-list en direct.
+- **Colonne droite** : journal des alertes P2P avec acquittement, 3 ordres prioritaires (`pause`, `recall_qrx16`, `return_base` via `hqOrder`), et panneau **Communication casque** (`useChatStore`).
 
-### D. Chat global avec le QG (`QgChatWidget.vue`, `ChatComposer.vue`, `chat.ts`, `chatSuggestions.ts`)
-- Monté dans [App.vue](src/App.vue), donc accessible sur **toutes les routes** via le bouton flottant **CHAT QG** (positionné automatiquement au-dessus de la barre basse et du bouton SOS sur `/explorateur` en petit écran).
-- **Suggestions pré-écrites** définies dans [src/data/chatSuggestions.ts](src/data/chatSuggestions.ts) (`CHAT_SUGGESTIONS`) :
-  - *Tout va bien*, *Pause hydratation*, *Retour au camp*, *Rappel robot QrX16*, *Danger détecté*, *Batterie faible*.
-- **Zone d’écriture (`div` + `<form>`)** dans [src/components/ChatComposer.vue](src/components/ChatComposer.vue) : permet soit de cliquer une suggestion (envoi immédiat), soit d’écrire un message libre et d’envoyer.
-- Historique synchronisé entre le widget flottant, l’onglet *Check-list & QG* et l’écran *QG Star Command* via [src/stores/chat.ts](src/stores/chat.ts).
+### D. Chat QG (`QgChatWidget.vue`, `ChatComposer.vue`, `chat.ts`, `missionStore.ts`)
+- Monté dans [App.vue](src/App.vue) et affiché en bouton flottant sur les routes Explorateur (`/explorateur/*`), le QG disposant déjà de son panneau dédié.
+- Historique synchronisé en P2P (canal `chat`) et persisté dans IndexedDB par `roomId`.
 
-### E. API Météo & Prévisions 3 jours (`src/stores/weather.ts`, `WeatherForecastSection.vue`)
-- Appelle l’API publique **Open-Meteo** (sans clé API) :
-  `https://api.open-meteo.com/v1/forecast?...&current=temperature_2m,relative_humidity_2m,wind_speed_10m,wind_direction_10m,weather_code&hourly=precipitation_probability,soil_temperature_0cm&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&timezone=auto&forecast_days=4`
-- Se met à jour automatiquement quand la position GPS change dans `TacticalMap` ou `CockpitTab`.
-- Fournit des valeurs de repli (`FALLBACK_WEATHER` et `buildFallbackForecast`) si la requête échoue ou hors-ligne.
+### E. Couche P2P WebRTC/MQTT & Local-First (`p2pService.ts`, `storageService.ts`, `missionStore.ts`)
+- Voir la spécification détaillée dans [docs/SPEC_P2P.md](docs/SPEC_P2P.md).
+- Signalisation serverless via `@trystero-p2p/mqtt` (`appId: 'namib-link-p2p-v1'`), 7 canaux WebRTC (`telemetry`, `checklist`, `alert`, `chat`, `hqOrder`, `mapState`, `fullSync`), serveurs STUN par défaut + TURN configurable via variables `VITE_TURN_*`.
+- Persistance automatique IndexedDB (`idb-keyval`) avec debounce `300 ms` et rattrapage complet à la reconnexion des pairs.
+
+### F. API Météo & Prévisions 3 jours (`src/stores/weather.ts`, `WeatherForecastSection.vue`)
+- Appelle l’API publique **Open-Meteo** (sans clé API) avec repli hors-ligne (`FALLBACK_WEATHER` et `buildFallbackForecast`).
 
 ---
 
-## 6. Ce qui est réel vs simulé (utile pour la suite du projet)
+## 6. Ce qui est réel vs simulé
 
 | Élément | État actuel |
 | --- | --- |
-| **Routage & navigation** | Réel (`vue-router`) |
-| **Carte & tuiles** | Réel (OpenStreetMap via `leaflet`) |
-| **Position GPS** | Réel (`navigator.geolocation`) avec repli Namib |
+| **Routage & navigation** | Réel (`vue-router`, `createWebHashHistory`) |
+| **Communication P2P (chat, alertes, ordres QG, check-list, télémétrie, carte)** | Réel (WebRTC via `@trystero-p2p/mqtt`, sans serveur back-end) |
+| **Persistance hors-ligne (Local-First)** | Réel (IndexedDB via `idb-keyval` + `localStorage` pour l’inventaire) |
+| **Inventaire eau & rations** | Réel & interactif (`InventoryManager`), synchronisé en P2P vers le QG |
+| **Carte, tuiles & recherche d’adresses** | Réel (OpenStreetMap via `leaflet` + Nominatim) |
+| **Position GPS** | Réel (`navigator.geolocation`) avec repli secteur Namib |
 | **Météo actuelle & prévisions 3 jours** | Réel (API `api.open-meteo.com`) avec repli hors-ligne |
-| **Chat QG & suggestions** | État local partagé en mémoire (Pinia) — prêt à être relié à WebRTC / WebSocket |
-| **Points désert (eau, vivres, abri, danger)** | Générés relativement autour de la position active (`mapMarkers.ts`) |
-| **Télémétrie Visor, jauges, WebRTC & ordres QG** | Données de démonstration côté client |
+| **Feedback alerte critique** | Réel (WebAudio 880 Hz + `navigator.vibrate` selon support navigateur) |
+| **Points désert (eau, vivres, abri, danger)** | Générés relativement autour de la position d’origine (`mapMarkers.ts`) |
+| **Capteurs biométriques Visor (pouls, vigilance, vitesse, batteries)** | Générateur côté client (`ExplorerView.vue`) transmis réellement via P2P |

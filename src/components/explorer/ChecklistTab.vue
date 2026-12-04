@@ -46,9 +46,7 @@ function toggleItem(id: string) {
         <span
           :class="[
             'rounded px-2 py-1 text-right text-[8px] font-bold',
-            isComplete
-              ? 'bg-emerald-50 text-emerald-700'
-              : 'bg-amber-50 text-amber-700',
+            isComplete ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
           ]"
         >
           <template v-if="isComplete">

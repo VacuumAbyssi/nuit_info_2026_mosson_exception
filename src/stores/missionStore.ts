@@ -263,15 +263,19 @@ export const useMissionStore = defineStore('mission', () => {
     }
 
     telemetry.value = saved.telemetry ? { ...saved.telemetry } : null
-    telemetryHistory.value = saved.telemetryHistory
+    const savedHistory = Array.isArray(saved.telemetryHistory) ? saved.telemetryHistory : []
+    telemetryHistory.value = savedHistory
       .map((point) => ({ ...point }))
       .slice(-MAX_TELEMETRY_HISTORY)
+    const savedChecklist = Array.isArray(saved.checklist) ? saved.checklist : []
     checklist.value =
-      saved.checklist.length > 0
-        ? saved.checklist.map((item) => ({ ...item }))
+      savedChecklist.length > 0
+        ? savedChecklist.map((item) => ({ ...item }))
         : createDefaultChecklist()
-    alerts.value = mergeAlertsById([], saved.alerts)
-    messages.value = mergeMessagesById([], saved.messages)
+    const savedAlerts = Array.isArray(saved.alerts) ? saved.alerts : []
+    const savedMessages = Array.isArray(saved.messages) ? saved.messages : []
+    alerts.value = mergeAlertsById([], savedAlerts)
+    messages.value = mergeMessagesById([], savedMessages)
     activeOrder.value = saved.activeOrder ? { ...saved.activeOrder } : null
     mapState.value = saved.mapState
       ? mergeMapStates(createDefaultMapState(), saved.mapState)
@@ -282,10 +286,7 @@ export const useMissionStore = defineStore('mission', () => {
     const copy: TelemetryData = { ...point }
     telemetry.value = copy
     telemetryHistory.value = mergeTelemetryHistory(telemetryHistory.value, [copy])
-    if (
-      mapState.value.explorerCoords === null ||
-      copy.timestamp >= mapState.value.updatedAt
-    ) {
+    if (mapState.value.explorerCoords === null || copy.timestamp >= mapState.value.updatedAt) {
       mapState.value = {
         ...mapState.value,
         explorerCoords: [copy.lat, copy.lng],
@@ -396,12 +397,23 @@ export const useMissionStore = defineStore('mission', () => {
 
           if (role.value === 'explorer') {
             void p2pService.sendFullSync(buildFullSyncPayload(), peerId)
-          } else if (
-            mapState.value.destination !== null ||
-            mapState.value.markers.length > 0 ||
-            mapState.value.destinationUpdatedAt > 0
-          ) {
-            void p2pService.sendMapState(cloneMapState(mapState.value), peerId)
+          } else {
+            if (
+              mapState.value.destination !== null ||
+              mapState.value.markers.length > 0 ||
+              mapState.value.destinationUpdatedAt > 0
+            ) {
+              void p2pService.sendMapState(cloneMapState(mapState.value), peerId)
+            }
+            for (const msg of messages.value) {
+              void p2pService.sendChat({ ...msg }, peerId)
+            }
+            for (const alert of alerts.value) {
+              void p2pService.sendAlert({ ...alert }, peerId)
+            }
+            if (activeOrder.value) {
+              void p2pService.sendHqOrder({ ...activeOrder.value }, peerId)
+            }
           }
         },
         onPeerLeave: (peerId) => {

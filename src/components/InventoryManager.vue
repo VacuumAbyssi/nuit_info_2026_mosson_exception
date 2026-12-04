@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useInventoryStore } from '@/stores/inventory'
+import { useMissionStore } from '@/stores/missionStore'
 import AppPanel from './AppPanel.vue'
 import VitalGauge from './VitalGauge.vue'
 
@@ -16,8 +17,12 @@ withDefaults(
 )
 
 const inventory = useInventoryStore()
+const missionStore = useMissionStore()
 const waterInput = ref('0.5')
 const foodInput = ref('1')
+
+const globalBatteryPct = computed(() => missionStore.telemetry?.globalBattery ?? 84)
+const visorBatteryPct = computed(() => missionStore.telemetry?.visorBattery ?? 76)
 
 function parseAmount(raw: string): number {
   const num = Number.parseFloat(raw.replace(',', '.'))
@@ -90,7 +95,7 @@ function handleFood(action: 'add' | 'consume' | 'set') {
         <input
           v-model="waterInput"
           type="number"
-          step="0.1"
+          step="0.05"
           min="0"
           :max="inventory.maxWaterLiters"
           class="h-9 w-20 rounded-xl border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold outline-none focus:border-sky-500 focus:bg-white"
@@ -193,15 +198,17 @@ function handleFood(action: 'add' | 'consume' | 'set') {
       <VitalGauge
         v-if="showBattery"
         label="Batterie globale"
-        value="84 %"
-        :pct="84"
+        :value="`${globalBatteryPct} %`"
+        :pct="globalBatteryPct"
+        :tone="globalBatteryPct <= 20 ? 'rose' : 'emerald'"
         icon="battery"
       />
       <VitalGauge
         v-if="showVisorBattery"
         label="Batterie Visor"
-        value="76 %"
-        :pct="76"
+        :value="`${visorBatteryPct} %`"
+        :pct="visorBatteryPct"
+        :tone="visorBatteryPct <= 15 ? 'rose' : 'emerald'"
         icon="glasses"
       />
     </div>

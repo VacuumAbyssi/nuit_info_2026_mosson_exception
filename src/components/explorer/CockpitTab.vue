@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import InventoryManager from '@/components/InventoryManager.vue'
@@ -79,11 +79,16 @@ const stormRiskLabel = computed(() => {
   return `Faible (${pct}%)`
 })
 
-const waterPct = computed(() => missionStore.telemetry?.waterLevel ?? 70)
-const waterLiters = computed(() => ((waterPct.value / 100) * 6).toFixed(1))
-const foodPct = computed(() => missionStore.telemetry?.foodLevel ?? 75)
-const foodPacks = computed(() => Math.round((foodPct.value / 100) * 4))
-const globalBatteryPct = computed(() => missionStore.telemetry?.globalBattery ?? 84)
+watch(
+  () => [weatherStore.gpsMode, weatherStore.coords] as const,
+  ([mode, coords]) => {
+    if (mode === 'live' && navigationStore.gpsStatus !== 'live') {
+      navigationStore.updatePosition(coords, 'live')
+      void missionStore.syncExplorerPosition(coords, 'live', navigationStore.traveledMeters)
+    }
+  },
+  { immediate: true },
+)
 
 function handleToggleStorm() {
   weatherStore.toggleStormSimulation()
@@ -209,31 +214,7 @@ function handleToggleStorm() {
 
     <WeatherForecastSection />
 
-    <AppPanel class="space-y-5 p-4">
-      <div>
-        <span class="tech-label">Autonomie mission</span>
-        <h2 class="font-bold">Ressources vitales</h2>
-      </div>
-      <VitalGauge
-        label="Eau restante"
-        :value="`${waterLiters} L / 6.0 L`"
-        :pct="waterPct"
-        tone="sky"
-        icon="droplet"
-      />
-      <VitalGauge
-        label="Rations nourriture"
-        :value="`${foodPacks} / 4`"
-        :pct="foodPct"
-        icon="food"
-      />
-      <VitalGauge
-        label="Batterie globale"
-        :value="`${globalBatteryPct} %`"
-        :pct="globalBatteryPct"
-        icon="battery"
-      />
-    </AppPanel>
+    <InventoryManager :show-battery="true" />
 
     <button
       type="button"

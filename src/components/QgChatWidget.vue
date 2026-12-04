@@ -14,9 +14,7 @@ const missionStore = useMissionStore()
 const messagesContainer = ref<HTMLElement | null>(null)
 
 const isExplorerRoute = computed(() => route.path.startsWith('/explorateur'))
-const shouldRender = computed(
-  () => route.path.startsWith('/explorateur') || route.path.startsWith('/qg'),
-)
+const shouldRender = computed(() => isExplorerRoute.value)
 
 const fabPositionClass = computed(() =>
   isExplorerRoute.value ? 'bottom-[140px] right-3 sm:bottom-5 sm:right-5' : 'bottom-5 right-5',
@@ -69,7 +67,9 @@ function handleSend(text: string) {
         panelPositionClass,
       ]"
     >
-      <header class="flex items-center justify-between border-b border-slate-200 bg-slate-950 px-4 py-3 text-white">
+      <header
+        class="flex items-center justify-between border-b border-slate-200 bg-slate-950 px-4 py-3 text-white"
+      >
         <div>
           <div
             :class="[

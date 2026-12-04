@@ -10,8 +10,12 @@ interface StoredInventory {
   maxFoodRations: number
 }
 
-function round1(val: number): number {
-  return Math.round(val * 10) / 10
+function round2(val: number): number {
+  return Math.round(val * 100) / 100
+}
+
+function formatLiters(val: number): string {
+  return Math.abs(val * 10 - Math.round(val * 10)) > 0.001 ? val.toFixed(2) : val.toFixed(1)
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -35,12 +39,12 @@ function loadInitialInventory(): StoredInventory {
     return {
       waterLiters:
         typeof parsed.waterLiters === 'number'
-          ? round1(clamp(parsed.waterLiters, 0, defaults.maxWaterLiters))
+          ? round2(clamp(parsed.waterLiters, 0, defaults.maxWaterLiters))
           : defaults.waterLiters,
       maxWaterLiters: defaults.maxWaterLiters,
       foodRations:
         typeof parsed.foodRations === 'number'
-          ? round1(clamp(parsed.foodRations, 0, defaults.maxFoodRations))
+          ? round2(clamp(parsed.foodRations, 0, defaults.maxFoodRations))
           : defaults.foodRations,
       maxFoodRations: defaults.maxFoodRations,
     }
@@ -87,14 +91,14 @@ export const useInventoryStore = defineStore('inventory', () => {
   )
 
   const waterLabel = computed(
-    () => `${waterLiters.value.toFixed(1)} L / ${maxWaterLiters.value.toFixed(1)} L`,
+    () => `${formatLiters(waterLiters.value)} L / ${maxWaterLiters.value.toFixed(1)} L`,
   )
 
   const foodLabel = computed(() => `${foodRations.value} / ${maxFoodRations.value}`)
 
   function setWater(amount: number) {
     if (!Number.isFinite(amount)) return
-    waterLiters.value = round1(clamp(amount, 0, maxWaterLiters.value))
+    waterLiters.value = round2(clamp(amount, 0, maxWaterLiters.value))
   }
 
   function addWater(amount: number) {
@@ -109,7 +113,7 @@ export const useInventoryStore = defineStore('inventory', () => {
 
   function setFood(amount: number) {
     if (!Number.isFinite(amount)) return
-    foodRations.value = round1(clamp(amount, 0, maxFoodRations.value))
+    foodRations.value = round2(clamp(amount, 0, maxFoodRations.value))
   }
 
   function addFood(amount: number) {

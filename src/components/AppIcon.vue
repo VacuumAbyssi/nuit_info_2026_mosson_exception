@@ -24,7 +24,9 @@ withDefaults(
   >
     <path v-if="name === 'activity'" d="M3 12h4l2-7 4 14 2-7h6" />
     <template v-else-if="name === 'alert'">
-      <path d="M10.3 3.8 2.5 17.5A2 2 0 0 0 4.2 20h15.6a2 2 0 0 0 1.7-2.5L13.7 3.8a2 2 0 0 0-3.4 0Z" />
+      <path
+        d="M10.3 3.8 2.5 17.5A2 2 0 0 0 4.2 20h15.6a2 2 0 0 0 1.7-2.5L13.7 3.8a2 2 0 0 0-3.4 0Z"
+      />
       <path d="M12 9v4M12 17h.01" />
     </template>
     <path v-else-if="name === 'arrow'" d="m9 18 6-6-6-6" />
@@ -54,10 +56,7 @@ withDefaults(
       v-else-if="name === 'food'"
       d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M16 3v18M16 3c3 2 4 6 0 10"
     />
-    <path
-      v-else-if="name === 'glasses'"
-      d="M3 12h3l2 4h3l2-4h3l2 4h3M4 12l1-5h14l1 5"
-    />
+    <path v-else-if="name === 'glasses'" d="M3 12h3l2 4h3l2-4h3l2 4h3M4 12l1-5h14l1 5" />
     <template v-else-if="name === 'grid'">
       <rect x="3" y="3" width="7" height="7" rx="1" />
       <rect x="14" y="3" width="7" height="7" rx="1" />
@@ -74,7 +73,9 @@ withDefaults(
     </template>
     <template v-else-if="name === 'radio'">
       <circle cx="12" cy="12" r="2" />
-      <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13" />
+      <path
+        d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"
+      />
     </template>
     <template v-else-if="name === 'refresh'">
       <path d="M20 7h-6V1" />
@@ -95,7 +96,9 @@ withDefaults(
     </template>
     <template v-else-if="name === 'sun'">
       <circle cx="12" cy="12" r="4" />
-      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+      <path
+        d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+      />
     </template>
     <template v-else-if="name === 'user'">
       <circle cx="12" cy="8" r="4" />
@@ -109,10 +112,7 @@ withDefaults(
       <path d="M11 5 6 9H2v6h4l5 4Z" />
       <path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12" />
     </template>
-    <path
-      v-else-if="name === 'wind'"
-      d="M3 8h11a2 2 0 1 0-2-2M3 12h16M3 16h10a2 2 0 1 1-2 2"
-    />
+    <path v-else-if="name === 'wind'" d="M3 8h11a2 2 0 1 0-2-2M3 12h16M3 16h10a2 2 0 1 1-2 2" />
     <path v-else-if="name === 'x'" d="M18 6 6 18M6 6l12 12" />
   </svg>
 </template>

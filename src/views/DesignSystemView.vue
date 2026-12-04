@@ -67,10 +67,16 @@ const swatches = [
             >
               ACTION PRIMAIRE
             </button>
-            <button type="button" class="min-h-12 rounded-lg border border-slate-300 px-5 text-xs font-bold">
+            <button
+              type="button"
+              class="min-h-12 rounded-lg border border-slate-300 px-5 text-xs font-bold"
+            >
               SECONDAIRE
             </button>
-            <button type="button" class="min-h-12 rounded-lg bg-rose-600 px-5 text-xs font-bold text-white">
+            <button
+              type="button"
+              class="min-h-12 rounded-lg bg-rose-600 px-5 text-xs font-bold text-white"
+            >
               URGENCE
             </button>
           </div>

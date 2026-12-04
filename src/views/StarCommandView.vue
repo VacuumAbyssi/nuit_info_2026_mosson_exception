@@ -6,10 +6,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import ChatComposer from '@/components/ChatComposer.vue'
 import ChatMessage from '@/components/ChatMessage.vue'
-import InventoryManager from '@/components/InventoryManager.vue'
 import PriorityCommand from '@/components/PriorityCommand.vue'
 import TacticalMap from '@/components/TacticalMap.vue'
 import TelemetrySparkline from '@/components/TelemetrySparkline.vue'
+import VitalGauge from '@/components/VitalGauge.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
 import { useChatStore } from '@/stores/chat'
 import { DEFAULT_ROOM_ID, useMissionStore } from '@/stores/missionStore'
@@ -101,7 +101,7 @@ const vigilanceHistory = computed(() =>
 const waterPct = computed(() => missionStore.telemetry?.waterLevel ?? 70)
 const waterLiters = computed(() => ((waterPct.value / 100) * 6).toFixed(1))
 const foodPct = computed(() => missionStore.telemetry?.foodLevel ?? 75)
-const foodPacks = computed(() => Math.round((foodPct.value / 100) * 4))
+const foodPacks = computed(() => Number(((foodPct.value / 100) * 4).toFixed(1)))
 const globalBatteryPct = computed(() => missionStore.telemetry?.globalBattery ?? 84)
 const visorBatteryPct = computed(() => missionStore.telemetry?.visorBattery ?? 76)
 
@@ -184,7 +184,9 @@ async function triggerOrder(action: HqOrderAction, message: string) {
       </template>
     </div>
 
-    <main class="grid h-[calc(100vh-101px)] min-h-[760px] grid-cols-[28%_44%_28%] gap-3 p-3">
+    <main
+      class="grid min-h-[760px] grid-cols-1 gap-3 p-3 lg:h-[calc(100vh-101px)] lg:grid-cols-[minmax(0,28fr)_minmax(0,44fr)_minmax(0,28fr)]"
+    >
       <div class="space-y-3 overflow-y-auto">
         <AppPanel class="p-4">
           <div class="flex items-center gap-3">
@@ -214,15 +216,15 @@ async function triggerOrder(action: HqOrderAction, message: string) {
         <AppPanel class="p-4">
           <div class="flex justify-between">
             <div>
-              <span class="tech-label">Flux P2P · {{ missionStore.telemetryHistory.length }}/60</span>
+              <span class="tech-label"
+                >Flux P2P · {{ missionStore.telemetryHistory.length }}/60</span
+              >
               <h2 class="font-bold">Télémétrie physiologique</h2>
             </div>
             <span
               :class="[
                 'rounded px-2 py-1 text-[10px] font-bold',
-                isCriticalVitals
-                  ? 'bg-rose-50 text-rose-700'
-                  : 'status-pill',
+                isCriticalVitals ? 'bg-rose-50 text-rose-700' : 'status-pill',
               ]"
             >
               {{ isCriticalVitals ? 'CRITIQUE' : 'NOMINAL' }}
@@ -306,9 +308,7 @@ async function triggerOrder(action: HqOrderAction, message: string) {
             <div
               :class="[
                 'h-full rounded transition-all',
-                missionStore.checklistProgress.percent === 100
-                  ? 'bg-emerald-600'
-                  : 'bg-amber-600',
+                missionStore.checklistProgress.percent === 100 ? 'bg-emerald-600' : 'bg-amber-600',
               ]"
               :style="{ width: `${missionStore.checklistProgress.percent}%` }"
             />
@@ -348,9 +348,7 @@ async function triggerOrder(action: HqOrderAction, message: string) {
                 {{ formatEventTime(alert.timestamp) }}
               </span>
               <div class="min-w-0">
-                <b class="block text-[10px] uppercase">
-                  {{ alert.type }} · {{ alert.severity }}
-                </b>
+                <b class="block text-[10px] uppercase"> {{ alert.type }} · {{ alert.severity }} </b>
                 <span class="block text-[10px] text-slate-600">{{ alert.message }}</span>
               </div>
             </button>
@@ -375,9 +373,7 @@ async function triggerOrder(action: HqOrderAction, message: string) {
               tone="amber"
               icon="droplet"
               text="ORDONNER PAUSE HYDRATATION"
-              @click="
-                triggerOrder('pause', 'ARRÊT IMMÉDIAT À L’OMBRE — PRISE D’EAU OBLIGATOIRE.')
-              "
+              @click="triggerOrder('pause', 'ARRÊT IMMÉDIAT À L’OMBRE — PRISE D’EAU OBLIGATOIRE.')"
             />
             <PriorityCommand
               tone="sky"

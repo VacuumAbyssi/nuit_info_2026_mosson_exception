@@ -8,6 +8,7 @@ import ChecklistTab from '@/components/explorer/ChecklistTab.vue'
 import CockpitTab from '@/components/explorer/CockpitTab.vue'
 import MapTab from '@/components/explorer/MapTab.vue'
 import VisorTab from '@/components/explorer/VisorTab.vue'
+import { useInventoryStore } from '@/stores/inventory'
 import { useMissionStore } from '@/stores/missionStore'
 import { useNavigationStore } from '@/stores/navigation'
 import type { AlertType } from '@/types/mission'
@@ -17,6 +18,7 @@ const validTabs: ExplorerTabId[] = ['cockpit', 'carte', 'lunettes', 'checklist-q
 
 const route = useRoute()
 const router = useRouter()
+const inventoryStore = useInventoryStore()
 const missionStore = useMissionStore()
 const navigationStore = useNavigationStore()
 
@@ -48,18 +50,12 @@ function emitTelemetrySample(forceCritical = false) {
   void missionStore.publishTelemetry({
     lat,
     lng,
-    heartRate: forceCritical
-      ? 164
-      : jitter(prev?.heartRate ?? 118, 3, 98, 134, 0),
-    vigilance: forceCritical
-      ? 32
-      : jitter(prev?.vigilance ?? 82, 2, 68, 94, 0),
-    speed: forceCritical
-      ? 0.2
-      : jitter(prev?.speed ?? 3.8, 0.3, 1.5, 5.2, 1),
+    heartRate: forceCritical ? 164 : jitter(prev?.heartRate ?? 118, 3, 98, 134, 0),
+    vigilance: forceCritical ? 32 : jitter(prev?.vigilance ?? 82, 2, 68, 94, 0),
+    speed: forceCritical ? 0.2 : jitter(prev?.speed ?? 3.8, 0.3, 1.5, 5.2, 1),
     visorBattery: prev ? Math.max(12, prev.visorBattery) : 76,
-    waterLevel: prev ? Math.max(10, prev.waterLevel) : 70,
-    foodLevel: prev ? Math.max(10, prev.foodLevel) : 75,
+    waterLevel: inventoryStore.waterPct,
+    foodLevel: inventoryStore.foodPct,
     globalBattery: prev ? Math.max(15, prev.globalBattery) : 84,
   })
 }
@@ -82,6 +78,13 @@ async function handleTriggerCritical(type: AlertType = 'heatstroke') {
     lng,
   })
 }
+
+watch(
+  () => [inventoryStore.waterPct, inventoryStore.foodPct],
+  () => {
+    emitTelemetrySample(critical.value)
+  },
+)
 
 watch(
   () => missionStore.activeOrder?.id,
@@ -115,10 +118,7 @@ onBeforeUnmount(() => {
     <div class="mx-auto min-h-screen max-w-[390px] bg-slate-50 shadow-xl">
       <StatusHeader @home="router.push('/')" @open-alert="critical = true" />
 
-      <CockpitTab
-        v-if="activeTab === 'cockpit'"
-        @trigger-critical="handleTriggerCritical('sos')"
-      />
+      <CockpitTab v-if="activeTab === 'cockpit'" @trigger-critical="handleTriggerCritical('sos')" />
       <MapTab v-else-if="activeTab === 'carte'" />
       <VisorTab
         v-else-if="activeTab === 'lunettes'"

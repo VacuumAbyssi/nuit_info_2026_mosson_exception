@@ -14,7 +14,7 @@ import {
 import { useMissionStore } from '@/stores/missionStore'
 import { useNavigationStore } from '@/stores/navigation'
 import { useWeatherStore } from '@/stores/weather'
-import type { Role, SharedMapMarker, SharedMarkerKind } from '@/types/mission'
+import type { Role, SharedMarkerKind } from '@/types/mission'
 import AppIcon from './AppIcon.vue'
 
 interface NominatimResult {
@@ -43,6 +43,7 @@ const isHqMode = computed(() => effectiveRole.value === 'hq')
 
 const mapContainer = ref<HTMLElement | null>(null)
 const currentCenter = ref<[number, number]>([...navigationStore.userCoords])
+const poiAnchorCoords = ref<[number, number]>([...navigationStore.userCoords])
 const followExplorer = ref(true)
 const pinPaletteOpen = ref(false)
 const pendingPinKind = ref<SharedMarkerKind | null>(null)
@@ -54,6 +55,7 @@ const searchError = ref('')
 
 let map: L.Map | null = null
 let tacticalLayer: L.LayerGroup | null = null
+let trailLayer: L.LayerGroup | null = null
 let resizeObserver: ResizeObserver | null = null
 let watchId: number | null = null
 let longPressTimer: number | null = null
@@ -108,12 +110,19 @@ const SHARED_MARKER_PRESETS: Record<
   },
 }
 
+function syncPoiAnchor(coords: [number, number]) {
+  if (calculateDistanceMeters(poiAnchorCoords.value, coords) >= 50_000) {
+    poiAnchorCoords.value = [coords[0], coords[1]]
+  }
+}
+
 const desertPoints = computed(() => {
-  const points = buildDesertPointsAround(navigationStore.userCoords)
+  const points = buildDesertPointsAround(poiAnchorCoords.value)
   return points.map((point) => {
     if (point.kind !== 'explorer') return point
     return {
       ...point,
+      coords: [navigationStore.userCoords[0], navigationStore.userCoords[1]] as [number, number],
       tag: isHqMode.value ? 'EXP' : 'VOUS',
       label: isHqMode.value ? 'Explorateur · Terrain' : 'Votre position',
       details:
@@ -124,14 +133,15 @@ const desertPoints = computed(() => {
   })
 })
 
-const nearestWater = computed(() =>
-  desertPoints.value
-    .filter((p) => p.kind === 'water')
-    .sort(
-      (a, b) =>
-        calculateDistanceMeters(navigationStore.userCoords, a.coords) -
-        calculateDistanceMeters(navigationStore.userCoords, b.coords),
-    )[0],
+const nearestWater = computed(
+  () =>
+    desertPoints.value
+      .filter((p) => p.kind === 'water')
+      .sort(
+        (a, b) =>
+          calculateDistanceMeters(navigationStore.userCoords, a.coords) -
+          calculateDistanceMeters(navigationStore.userCoords, b.coords),
+      )[0],
 )
 
 const nearestFood = computed(() => desertPoints.value.find((p) => p.kind === 'food'))
@@ -207,23 +217,10 @@ function formatShortTime(ts: number): string {
   return new Date(ts).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
 }
 
-function renderTacticalOverlays() {
-  if (!map || !tacticalLayer) return
-  tacticalLayer.clearLayers()
-  markerById.clear()
+function renderTrailOverlay() {
+  if (!map || !trailLayer) return
+  trailLayer.clearLayers()
 
-  const center = navigationStore.userCoords
-  const route = buildMissionRoute(center)
-  const hazard = buildHazardZone(center)
-
-  L.polyline(route, {
-    color: '#0284c7',
-    weight: 3,
-    dashArray: '7 6',
-    opacity: 0.7,
-  }).addTo(tacticalLayer)
-
-  // Trace GPS réelle issue de telemetryHistory
   if (missionStore.telemetryHistory.length >= 2) {
     const trailCoords: [number, number][] = missionStore.telemetryHistory.map((pt) => [
       pt.lat,
@@ -233,8 +230,26 @@ function renderTacticalOverlays() {
       color: '#059669',
       weight: 4,
       opacity: 0.9,
-    }).addTo(tacticalLayer)
+    }).addTo(trailLayer)
   }
+}
+
+function renderTacticalOverlays() {
+  if (!map || !tacticalLayer) return
+  tacticalLayer.clearLayers()
+  markerById.clear()
+
+  const center = navigationStore.userCoords
+  const anchor = poiAnchorCoords.value
+  const route = buildMissionRoute(anchor)
+  const hazard = buildHazardZone(anchor)
+
+  L.polyline(route, {
+    color: '#0284c7',
+    weight: 3,
+    dashArray: '7 6',
+    opacity: 0.7,
+  }).addTo(tacticalLayer)
 
   L.circle(hazard.center, {
     radius: hazard.radiusMeters,
@@ -355,6 +370,7 @@ function broadcastExplorerPositionIfNeeded(
 function applyUserPosition(coords: [number, number], fly = true) {
   if (isHqMode.value) return
   const firstLiveUpdate = navigationStore.gpsStatus !== 'live'
+  syncPoiAnchor(coords)
   navigationStore.updatePosition(coords, 'live')
   weatherStore.setCoords(coords, 'live')
   renderTacticalOverlays()
@@ -583,13 +599,15 @@ function handleMapContainerClick(event: MouseEvent) {
 
 // Synchronisation P2P -> Carte (position Explorateur côté QG)
 watch(
-  () => [
-    missionStore.mapState.explorerCoords,
-    missionStore.mapState.gpsStatus,
-    missionStore.mapState.traveledMeters,
-  ] as const,
+  () =>
+    [
+      missionStore.mapState.explorerCoords,
+      missionStore.mapState.gpsStatus,
+      missionStore.mapState.traveledMeters,
+    ] as const,
   ([coords, remoteGpsStatus, remoteTraveled]) => {
     if (!isHqMode.value || !coords) return
+    syncPoiAnchor(coords)
     navigationStore.applyRemoteExplorerState(coords, remoteGpsStatus, remoteTraveled)
     weatherStore.setCoords(coords, 'live')
     renderTacticalOverlays()
@@ -620,18 +638,21 @@ watch(
   { immediate: true, deep: true },
 )
 
-// Redessiner dès que la trace, les marqueurs partagés ou les alertes changent
+// Redessiner les marqueurs/overlays dès que les marqueurs partagés, alertes ou destination changent
 watch(
-  () => [
-    missionStore.mapState.markers,
-    missionStore.telemetryHistory.length,
-    missionStore.alerts,
-    navigationStore.destination,
-  ],
+  () => [missionStore.mapState.markers, missionStore.alerts, navigationStore.destination],
   () => {
     renderTacticalOverlays()
   },
   { deep: true },
+)
+
+// Mettre à jour uniquement la trace GPS sans détruire les popups ouverts (y compris au-delà de 60 points)
+watch(
+  () => [missionStore.telemetry?.timestamp, missionStore.telemetryHistory.length],
+  () => {
+    renderTrailOverlay()
+  },
 )
 
 defineExpose({
@@ -654,7 +675,9 @@ onMounted(() => {
 
   L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(map)
 
+  trailLayer = L.layerGroup().addTo(map)
   tacticalLayer = L.layerGroup().addTo(map)
+  renderTrailOverlay()
   renderTacticalOverlays()
 
   map.on('move', () => {
@@ -706,6 +729,7 @@ onBeforeUnmount(() => {
   map?.remove()
   map = null
   tacticalLayer = null
+  trailLayer = null
   markerById.clear()
 })
 </script>
@@ -824,7 +848,9 @@ onBeforeUnmount(() => {
           v-if="missionStore.status === 'connected'"
           class="rounded-md border border-sky-300 bg-sky-50 px-2 py-1 font-mono text-[9px] font-extrabold text-sky-700 shadow"
         >
-          CARTE P2P SYNC<template v-if="sharedMarkersCount > 0"> · {{ sharedMarkersCount }}</template>
+          CARTE P2P SYNC<template v-if="sharedMarkersCount > 0">
+            · {{ sharedMarkersCount }}</template
+          >
         </span>
       </div>
 
@@ -839,11 +865,7 @@ onBeforeUnmount(() => {
                 : 'border-slate-300 bg-white/95 text-slate-900 hover:border-sky-600 hover:text-sky-700',
             ]"
             aria-label="Partager un repère tactique sur la carte"
-            @click="
-              pendingPinKind
-                ? cancelPinMode()
-                : (pinPaletteOpen = !pinPaletteOpen)
-            "
+            @click="pendingPinKind ? cancelPinMode() : (pinPaletteOpen = !pinPaletteOpen)"
           >
             <AppIcon :name="pendingPinKind ? 'x' : 'map'" class="h-4 w-4" />
             <span>{{ pendingPinKind ? 'Annuler repère' : '+ Repère P2P' }}</span>
@@ -916,7 +938,8 @@ onBeforeUnmount(() => {
         v-if="pendingPinKind"
         class="pointer-events-none absolute left-3 top-16 z-[450] rounded-md bg-sky-700 px-2.5 py-1.5 text-[10px] font-bold text-white shadow"
       >
-        Touchez la carte pour poser le repère « {{ SHARED_MARKER_PRESETS[pendingPinKind].label }} » (partagé en P2P)
+        Touchez la carte pour poser le repère « {{ SHARED_MARKER_PRESETS[pendingPinKind].label }} »
+        (partagé en P2P)
       </div>
       <div
         v-else-if="!navigationStore.destination"

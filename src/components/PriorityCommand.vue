@@ -19,7 +19,10 @@ const toneClass = computed(() => {
 <template>
   <button
     type="button"
-    :class="['flex min-h-12 w-full items-center gap-2 rounded-lg border px-3 text-left text-[10px] font-extrabold', toneClass]"
+    :class="[
+      'flex min-h-12 w-full items-center gap-2 rounded-lg border px-3 text-left text-[10px] font-extrabold',
+      toneClass,
+    ]"
   >
     <AppIcon :name="icon" class="h-4 w-4 shrink-0" />
     {{ text }}

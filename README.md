@@ -1,48 +1,40 @@
-# .
+# NAMIB-LINK — Télémétrie & Supervision P2P
 
-This template should help get you started developing with Vue 3 in Vite.
+Application web **Local-First** de supervision de mission en environnement désertique (Nuit de l’Info 2026 — équipe `mosson_exception`), combinant une interface mobile **Explorateur** et un poste de commandement desktop **Star Command QG** synchronisés en **WebRTC P2P sans serveur** via `@trystero-p2p/mqtt`.
 
-## Recommended IDE Setup
+## Documentation
 
-[VS Code](https://code.visualstudio.com/) + [Vue (Official)](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur).
+- [Documentation technique complète](DOCUMENTATION.md)
+- [Spécification P2P & Local-First](docs/SPEC_P2P.md)
+- [Plan d’implémentation P2P](docs/PLAN_P2P.md)
 
-## Recommended Browser Setup
+## Prérequis & commandes
 
-- Chromium-based browsers (Chrome, Edge, Brave, etc.):
-  - [Vue.js devtools](https://chromewebstore.google.com/detail/vuejs-devtools/nhdogjmejiglipccpnnnanhbledajbpd)
-  - [Turn on Custom Object Formatter in Chrome DevTools](http://bit.ly/object-formatters)
-- Firefox:
-  - [Vue.js devtools](https://addons.mozilla.org/en-US/firefox/addon/vue-js-devtools/)
-  - [Turn on Custom Object Formatter in Firefox DevTools](https://fxdx.dev/firefox-devtools-custom-object-formatters/)
-
-## Type Support for `.vue` Imports in TS
-
-TypeScript cannot handle type information for `.vue` imports by default, so we replace the `tsc` CLI with `vue-tsc` for type checking. In editors, we need [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) to make the TypeScript language service aware of `.vue` types.
-
-## Customize configuration
-
-See [Vite Configuration Reference](https://vite.dev/config/).
-
-## Project Setup
+Prérequis : **Node.js** `^22.18.0 || >=24.12.0`
 
 ```sh
+# Installer les dépendances
 npm install
-```
 
-### Compile and Hot-Reload for Development
-
-```sh
+# Serveur de développement (Hot-Reload)
 npm run dev
-```
 
-### Type-Check, Compile and Minify for Production
+# Vérification des types TypeScript
+npm run type-check
 
-```sh
-npm run build
-```
-
-### Lint with [ESLint](https://eslint.org/)
-
-```sh
+# Linting (oxlint + eslint)
 npm run lint
+
+# Build de production (type-check + vite build)
+npm run build
+
+# Formatage Prettier
+npm run format
+```
+
+## Déploiement Docker (Nginx statique)
+
+```sh
+docker build -f docker/Dockerfile -t namib-link .
+docker run --rm -p 8080:80 namib-link
 ```
