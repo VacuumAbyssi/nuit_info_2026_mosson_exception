@@ -1,8 +1,33 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import PortalView from '@/views/PortalView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
-  routes: [],
+  routes: [
+    {
+      path: '/',
+      name: 'portal',
+      component: PortalView,
+    },
+    {
+      path: '/explorateur',
+      redirect: '/explorateur/cockpit',
+    },
+    {
+      path: '/explorateur/:tab(cockpit|carte|lunettes|checklist-qg)',
+      name: 'explorer',
+      component: () => import('@/views/ExplorerView.vue'),
+    },
+    {
+      path: '/qg',
+      name: 'qg',
+      component: () => import('@/views/StarCommandView.vue'),
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/',
+    },
+  ],
 })
 
 export default router
