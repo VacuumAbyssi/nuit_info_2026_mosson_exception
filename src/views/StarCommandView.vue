@@ -45,30 +45,28 @@ const missionEvents = [
 </script>
 
 <template>
-  <div class="min-h-screen bg-slate-100">
-    <header class="flex min-h-16 items-center justify-between border-b border-slate-300 bg-white px-5">
+  <div class="min-h-screen bg-slate-50">
+    <header
+      class="flex min-h-16 items-center justify-between border-b border-slate-200 bg-white/90 px-6 backdrop-blur-md"
+    >
       <button type="button" aria-label="Retour au portail" @click="router.push('/')">
         <AppBrand compact />
       </button>
-      <h1 class="text-sm font-extrabold tracking-[.08em]">
-        STAR COMMAND // SUPERVISION MISSION NAMIB-42
+      <h1 class="text-sm font-bold tracking-[.08em] text-slate-900">
+        STAR COMMAND · NAMIB-42
       </h1>
-      <div class="flex items-center gap-5 text-[10px] font-bold">
-        <span class="text-emerald-700">
-          <span class="status-dot" />
-          MISSION NOMINALE
+      <div class="flex items-center gap-3 text-[11px] font-bold">
+        <span class="rounded-full bg-sky-50 px-2.5 py-1 font-mono text-[10px] text-sky-700">
+          WebRTC · 28 ms
         </span>
-        <span class="font-mono">14:38:22 · UTC+2</span>
+        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] text-emerald-700">
+          <span class="status-dot" />
+          NOMINAL
+        </span>
       </div>
     </header>
 
-    <div
-      class="border-b border-sky-200 bg-sky-50 px-5 py-2 text-center text-[10px] font-bold text-sky-800"
-    >
-      TUNNEL WEBRTC DIRECT ACTIF · LATENCE 28 MS · PAQUETS 100%
-    </div>
-
-    <main class="grid h-[calc(100vh-101px)] min-h-[760px] grid-cols-[28%_44%_28%] gap-3 p-3">
+    <main class="grid h-[calc(100vh-64px)] min-h-[760px] grid-cols-[28%_44%_28%] gap-4 p-4">
       <div class="space-y-3 overflow-y-auto">
         <AppPanel class="p-4">
           <div class="flex items-center gap-3">
@@ -121,7 +119,7 @@ const missionEvents = [
           <TacticalMap desktop />
         </AppPanel>
 
-        <AppPanel class="grid grid-cols-7 divide-x divide-slate-200 p-3">
+        <AppPanel class="grid grid-cols-7 divide-x divide-slate-100 p-3">
           <div v-for="[k, v] in envMetrics" :key="k" class="px-2">
             <span class="tech-label">{{ k }}</span>
             <strong class="mt-1 block truncate font-mono text-xs">{{ v }}</strong>

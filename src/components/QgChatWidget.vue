@@ -51,7 +51,7 @@ function handleSend(text: string) {
       v-if="chatStore.isOpen"
       aria-label="Chat avec le QG Star Command"
       :class="[
-        'fixed z-40 flex w-[calc(100vw-24px)] max-w-[380px] flex-col overflow-hidden rounded-xl border border-slate-300 bg-white shadow-2xl',
+        'fixed z-40 flex w-[calc(100vw-24px)] max-w-[380px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl',
         panelPositionClass,
       ]"
     >
@@ -92,7 +92,7 @@ function handleSend(text: string) {
     <button
       type="button"
       :class="[
-        'fixed z-40 flex h-14 items-center gap-2 rounded-full border border-slate-700 bg-slate-950 px-4 text-xs font-extrabold tracking-wide text-white shadow-xl transition hover:bg-sky-700',
+        'fixed z-40 flex h-12 items-center gap-2 rounded-full bg-slate-950 px-4 text-xs font-bold tracking-wide text-white shadow-lg transition hover:bg-sky-700',
         fabPositionClass,
       ]"
       :aria-expanded="chatStore.isOpen"

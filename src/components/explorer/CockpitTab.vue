@@ -57,14 +57,11 @@ const stormRiskLabel = computed(() => {
 
 <template>
   <div class="space-y-3 p-3 pb-36">
-    <div class="flex items-end justify-between px-1">
-      <div>
-        <span class="tech-label">
-          Jour 06 · {{ weatherStore.gpsMode === 'live' ? 'Position GPS réelle' : 'Secteur Kuiseb' }}
-        </span>
-        <h1 class="text-xl font-bold">Cockpit explorateur</h1>
-      </div>
-      <span class="font-mono text-xs font-semibold">14:38:22</span>
+    <div class="px-1">
+      <span class="tech-label">
+        Jour 06 · {{ weatherStore.gpsMode === 'live' ? 'Position GPS réelle' : 'Secteur Kuiseb' }}
+      </span>
+      <h1 class="text-xl font-bold">Cockpit explorateur</h1>
     </div>
 
     <AppPanel :class="panelBorderClass">
@@ -168,10 +165,10 @@ const stormRiskLabel = computed(() => {
 
     <button
       type="button"
-      class="fixed bottom-[74px] left-1/2 z-20 flex min-h-14 w-[calc(100%-24px)] max-w-[366px] -translate-x-1/2 items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-extrabold tracking-wide text-white shadow-lg"
+      class="fixed bottom-[74px] left-1/2 z-20 flex h-13 w-[calc(100%-24px)] max-w-[366px] -translate-x-1/2 items-center justify-center gap-2 rounded-2xl bg-rose-600 px-4 text-xs font-extrabold tracking-wide text-white shadow-md transition hover:bg-rose-700"
       @click="$emit('triggerCritical')"
     >
-      <AppIcon name="alert" />
+      <AppIcon name="alert" class="h-4 w-4" />
       SOS / RAPPEL ROBOT QrX16
     </button>
   </div>

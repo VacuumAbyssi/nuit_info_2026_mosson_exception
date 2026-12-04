@@ -411,23 +411,23 @@ onBeforeUnmount(() => {
 <template>
   <div
     :class="[
-      'flex flex-col overflow-hidden border border-slate-300 bg-white',
-      props.desktop ? 'h-full min-h-[390px] rounded-xl' : 'h-[540px]',
+      'flex flex-col overflow-hidden border border-slate-200 bg-white',
+      props.desktop ? 'h-full min-h-[390px] rounded-2xl' : 'h-[540px]',
     ]"
   >
-    <div class="relative z-20 border-b border-slate-200 bg-white p-2">
+    <div class="relative z-20 border-b border-slate-200 bg-white p-2.5">
       <form class="flex gap-1.5" @submit.prevent="searchDestination">
         <input
           v-model="searchQuery"
           type="text"
-          class="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-slate-50 px-3 text-xs outline-none focus:border-sky-600 focus:bg-white"
-          placeholder="Chercher une destination ou appui long sur carte…"
+          class="min-h-10 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs outline-none focus:border-sky-500 focus:bg-white"
+          placeholder="Destination ou appui long sur la carte…"
           aria-label="Rechercher une destination"
         />
         <button
           v-if="navigationStore.destination"
           type="button"
-          class="grid min-h-10 min-w-10 place-items-center rounded-lg border border-slate-300 bg-white text-slate-600 hover:border-rose-400 hover:text-rose-700"
+          class="grid min-h-10 min-w-10 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-rose-300 hover:text-rose-700"
           aria-label="Effacer la destination"
           @click="navigationStore.clearDestination()"
         >
@@ -435,7 +435,7 @@ onBeforeUnmount(() => {
         </button>
         <button
           type="submit"
-          class="min-h-10 rounded-lg bg-slate-950 px-3 text-xs font-bold text-white transition hover:bg-sky-700"
+          class="min-h-10 rounded-xl bg-slate-950 px-3.5 text-xs font-bold text-white transition hover:bg-sky-700"
           :disabled="searching"
         >
           {{ searching ? '…' : 'Aller' }}
@@ -485,50 +485,41 @@ onBeforeUnmount(() => {
       />
 
       <div
-        class="pointer-events-none absolute left-14 top-3 z-[450] flex flex-wrap items-center gap-1.5"
+        class="pointer-events-none absolute left-14 top-3 z-[450] flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white/90 px-2.5 py-1.5 font-mono text-[10px] font-semibold text-slate-800 shadow-sm backdrop-blur-md"
       >
-        <span
-          class="rounded-md border border-slate-200 bg-white/95 px-2.5 py-1 font-mono text-[10px] font-semibold text-slate-900 shadow"
-        >
+        <span>
           {{ formatCoord(currentCenter[0], 'N', 'S') }} ·
           {{ formatCoord(currentCenter[1], 'E', 'O') }}
         </span>
         <span
           :class="[
-            'rounded-md border px-2 py-1 font-mono text-[9px] font-extrabold shadow',
+            'rounded-md px-1.5 py-0.5 text-[9px] font-extrabold',
             navigationStore.gpsStatus === 'live'
-              ? 'border-emerald-300 bg-emerald-50 text-emerald-700'
+              ? 'bg-emerald-50 text-emerald-700'
               : navigationStore.gpsStatus === 'loading'
-                ? 'border-sky-300 bg-sky-50 text-sky-700'
-                : 'border-amber-300 bg-amber-50 text-amber-800',
+                ? 'bg-sky-50 text-sky-700'
+                : 'bg-amber-50 text-amber-800',
           ]"
         >
           {{
             navigationStore.gpsStatus === 'live'
-              ? 'GPS RÉEL ACTIF'
+              ? 'GPS'
               : navigationStore.gpsStatus === 'loading'
-                ? 'LOCALISATION…'
-                : 'SECTEUR NAMIB'
+                ? 'GPS…'
+                : 'NAMIB'
           }}
         </span>
       </div>
 
       <button
         type="button"
-        class="absolute right-3 top-3 z-[450] flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white/95 px-2.5 text-[11px] font-bold text-slate-900 shadow transition hover:border-sky-600 hover:text-sky-700"
+        class="absolute right-3 top-3 z-[450] flex min-h-9 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/90 px-2.5 text-[11px] font-bold text-slate-800 shadow-sm backdrop-blur-md transition hover:border-sky-500 hover:text-sky-700"
         aria-label="Recentrer sur ma position"
         @click="requestLiveLocation(true)"
       >
         <AppIcon name="compass" class="h-4 w-4 text-sky-700" />
         <span>Ma position</span>
       </button>
-
-      <div
-        v-if="!navigationStore.destination"
-        class="pointer-events-none absolute left-3 top-16 z-[450] rounded-md bg-slate-950/80 px-2 py-1 text-[10px] font-semibold text-white shadow"
-      >
-        Appui long (ou clic droit) pour placer une destination
-      </div>
 
       <div
         class="absolute bottom-7 right-3 z-[450] flex max-w-[calc(100%-24px)] flex-wrap justify-end gap-1.5"

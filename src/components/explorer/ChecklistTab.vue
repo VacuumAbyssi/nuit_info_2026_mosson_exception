@@ -2,11 +2,7 @@
 import { computed, ref } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
-import ChatComposer from '@/components/ChatComposer.vue'
-import ChatMessage from '@/components/ChatMessage.vue'
-import { useChatStore } from '@/stores/chat'
 
-const chatStore = useChatStore()
 const done = ref<boolean[]>([true, true, true, false, true, true])
 
 const categories = [
@@ -90,25 +86,6 @@ function toggleItem(index: number) {
           </span>
           {{ item.label }}
         </button>
-      </div>
-    </AppPanel>
-
-    <AppPanel class="p-4">
-      <div class="mb-3">
-        <span class="tech-label">WebRTC · Canal chiffré</span>
-        <h2 class="font-bold">Star Command</h2>
-      </div>
-      <div class="space-y-3">
-        <ChatMessage
-          v-for="msg in chatStore.messages"
-          :key="msg.id"
-          :who="`${msg.sender} · ${msg.time}`"
-          :text="msg.text"
-          :own="msg.sender === 'VOUS'"
-        />
-      </div>
-      <div class="mt-4 border-t border-slate-200 pt-3">
-        <ChatComposer @send="(text) => chatStore.sendMessage(text, 'VOUS')" />
       </div>
     </AppPanel>
   </div>

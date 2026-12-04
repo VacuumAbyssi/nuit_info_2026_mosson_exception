@@ -40,9 +40,9 @@ function handleFood(action: 'add' | 'consume' | 'set') {
 </script>
 
 <template>
-  <AppPanel class="space-y-5 p-4">
+  <AppPanel class="space-y-4 p-4">
     <div>
-      <span class="tech-label">Autonomie &amp; Inventaire</span>
+      <span class="tech-label">Inventaire</span>
       <h2 class="font-bold">Ressources vitales</h2>
     </div>
 
@@ -55,34 +55,34 @@ function handleFood(action: 'add' | 'consume' | 'set') {
         icon="droplet"
       />
 
-      <div class="flex flex-wrap gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
-          class="min-h-9 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+          class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700"
           @click="inventory.consumeWater(0.25)"
         >
-          - 0.25 L
+          −0.25 L
         </button>
         <button
           type="button"
-          class="min-h-9 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+          class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700"
           @click="inventory.consumeWater(0.5)"
         >
-          - 0.5 L
+          −0.5 L
         </button>
         <button
           type="button"
-          class="min-h-9 rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100"
+          class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-700"
           @click="inventory.addWater(0.5)"
         >
-          + 0.5 L
+          +0.5 L
         </button>
         <button
           type="button"
-          class="min-h-9 rounded-lg border border-sky-200 bg-sky-50 px-2.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100"
+          class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-sky-50 hover:text-sky-700"
           @click="inventory.addWater(1.0)"
         >
-          + 1.0 L
+          +1 L
         </button>
       </div>
 
@@ -93,26 +93,26 @@ function handleFood(action: 'add' | 'consume' | 'set') {
           step="0.1"
           min="0"
           :max="inventory.maxWaterLiters"
-          class="min-h-10 w-20 rounded-lg border border-slate-300 bg-slate-50 px-2.5 font-mono text-xs font-semibold outline-none focus:border-sky-600 focus:bg-white"
+          class="h-9 w-20 rounded-xl border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold outline-none focus:border-sky-500 focus:bg-white"
           aria-label="Quantité d’eau en litres"
         />
         <button
           type="button"
-          class="min-h-10 flex-1 rounded-lg border border-sky-300 bg-sky-50 px-2 text-[11px] font-bold text-sky-800 hover:bg-sky-100"
+          class="h-9 flex-1 rounded-xl bg-sky-600 px-2 text-[11px] font-bold text-white transition hover:bg-sky-700"
           @click="handleWater('add')"
         >
-          Réappro. (+)
+          + Ajouter
         </button>
         <button
           type="button"
-          class="min-h-10 flex-1 rounded-lg border border-rose-300 bg-rose-50 px-2 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
+          class="h-9 flex-1 rounded-xl border border-slate-200 bg-white px-2 text-[11px] font-bold text-slate-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
           @click="handleWater('consume')"
         >
-          Conso. (-)
+          − Conso.
         </button>
         <button
           type="button"
-          class="min-h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+          class="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100"
           title="Définir la quantité exacte d’eau"
           @click="handleWater('set')"
         >
@@ -121,7 +121,7 @@ function handleFood(action: 'add' | 'consume' | 'set') {
       </div>
     </div>
 
-    <div class="space-y-2.5 border-t border-slate-200 pt-4">
+    <div class="space-y-2.5 border-t border-slate-100 pt-4">
       <VitalGauge
         label="Rations nourriture"
         :value="inventory.foodLabel"
@@ -130,27 +130,27 @@ function handleFood(action: 'add' | 'consume' | 'set') {
         icon="food"
       />
 
-      <div class="flex flex-wrap gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
-          class="min-h-9 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+          class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700"
           @click="inventory.consumeFood(0.5)"
         >
-          - 0.5 ration
+          −0.5
         </button>
         <button
           type="button"
-          class="min-h-9 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700 hover:bg-rose-100"
+          class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-rose-50 hover:text-rose-700"
           @click="inventory.consumeFood(1)"
         >
-          - 1 ration
+          −1 ration
         </button>
         <button
           type="button"
-          class="min-h-9 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+          class="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700"
           @click="inventory.addFood(1)"
         >
-          + 1 ration
+          +1 ration
         </button>
       </div>
 
@@ -161,26 +161,26 @@ function handleFood(action: 'add' | 'consume' | 'set') {
           step="0.5"
           min="0"
           :max="inventory.maxFoodRations"
-          class="min-h-10 w-20 rounded-lg border border-slate-300 bg-slate-50 px-2.5 font-mono text-xs font-semibold outline-none focus:border-sky-600 focus:bg-white"
+          class="h-9 w-20 rounded-xl border border-slate-200 bg-slate-50 px-2.5 font-mono text-xs font-semibold outline-none focus:border-sky-500 focus:bg-white"
           aria-label="Quantité de rations de nourriture"
         />
         <button
           type="button"
-          class="min-h-10 flex-1 rounded-lg border border-emerald-300 bg-emerald-50 px-2 text-[11px] font-bold text-emerald-800 hover:bg-emerald-100"
+          class="h-9 flex-1 rounded-xl bg-emerald-600 px-2 text-[11px] font-bold text-white transition hover:bg-emerald-700"
           @click="handleFood('add')"
         >
-          Réappro. (+)
+          + Ajouter
         </button>
         <button
           type="button"
-          class="min-h-10 flex-1 rounded-lg border border-rose-300 bg-rose-50 px-2 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
+          class="h-9 flex-1 rounded-xl border border-slate-200 bg-white px-2 text-[11px] font-bold text-slate-700 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
           @click="handleFood('consume')"
         >
-          Conso. (-)
+          − Conso.
         </button>
         <button
           type="button"
-          class="min-h-10 rounded-lg border border-slate-300 bg-white px-2.5 text-[11px] font-bold text-slate-800 hover:bg-slate-100"
+          class="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-600 transition hover:bg-slate-100"
           title="Définir le nombre exact de rations"
           @click="handleFood('set')"
         >
@@ -189,7 +189,7 @@ function handleFood(action: 'add' | 'consume' | 'set') {
       </div>
     </div>
 
-    <div v-if="showBattery || showVisorBattery" class="space-y-4 border-t border-slate-200 pt-4">
+    <div v-if="showBattery || showVisorBattery" class="space-y-4 border-t border-slate-100 pt-4">
       <VitalGauge
         v-if="showBattery"
         label="Batterie globale"

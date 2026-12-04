@@ -35,7 +35,7 @@ async function copyShareLink() {
         <AppBrand />
         <button
           type="button"
-          class="min-h-12 rounded-lg border border-slate-300 bg-white px-4 text-xs font-bold"
+          class="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-100"
           @click="router.push('/system')"
         >
           Design system
@@ -58,11 +58,11 @@ async function copyShareLink() {
       <div class="grid gap-4 md:grid-cols-2">
         <button
           type="button"
-          class="group min-h-44 rounded-xl border-2 border-slate-300 bg-white p-5 text-left shadow-sm transition hover:border-sky-600"
+          class="group min-h-40 rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition hover:border-sky-500 hover:shadow-md"
           @click="router.push('/explorateur')"
         >
-          <span class="mb-6 grid h-12 w-12 place-items-center rounded-lg bg-sky-50 text-sky-700">
-            <AppIcon name="compass" class="h-7 w-7" />
+          <span class="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-sky-50 text-sky-700">
+            <AppIcon name="compass" class="h-6 w-6" />
           </span>
           <h2 class="font-bold">MODE EXPLORATEUR</h2>
           <p class="mt-1 text-xs text-slate-500">Interface terrain mobile &amp; capteurs IoT</p>
@@ -74,13 +74,13 @@ async function copyShareLink() {
 
         <button
           type="button"
-          class="group min-h-44 rounded-xl border-2 border-slate-300 bg-white p-5 text-left shadow-sm transition hover:border-emerald-600"
+          class="group min-h-40 rounded-2xl border border-slate-200 bg-white p-6 text-left shadow-[0_1px_3px_rgba(15,23,42,0.04)] transition hover:border-emerald-500 hover:shadow-md"
           @click="router.push('/qg')"
         >
           <span
-            class="mb-6 grid h-12 w-12 place-items-center rounded-lg bg-emerald-50 text-emerald-700"
+            class="mb-5 grid h-11 w-11 place-items-center rounded-xl bg-emerald-50 text-emerald-700"
           >
-            <AppIcon name="monitor" class="h-7 w-7" />
+            <AppIcon name="monitor" class="h-6 w-6" />
           </span>
           <h2 class="font-bold">MODE QG STAR COMMAND</h2>
           <p class="mt-1 text-xs text-slate-500">Supervision desktop &amp; télé-assistance</p>
@@ -138,14 +138,6 @@ async function copyShareLink() {
           LANCER LA SESSION P2P
         </button>
       </AppPanel>
-
-      <div
-        class="mt-4 flex flex-wrap justify-center gap-x-5 gap-y-2 rounded-lg border border-slate-200 bg-white p-3 text-[10px] font-semibold text-slate-500"
-      >
-        <span>Architecture Local-First sans serveur</span>
-        <span>Connexion directe WebRTC</span>
-        <span>Stockage hors-ligne IndexedDB actif</span>
-      </div>
     </div>
   </main>
 </template>
