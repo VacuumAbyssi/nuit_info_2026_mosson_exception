@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BottomNav from '@/components/BottomNav.vue'
-import CriticalAlertModal from '@/components/CriticalAlertModal.vue'
 import StatusHeader from '@/components/StatusHeader.vue'
 import ChecklistTab from '@/components/explorer/ChecklistTab.vue'
 import CockpitTab from '@/components/explorer/CockpitTab.vue'
@@ -14,7 +13,6 @@ const validTabs: ExplorerTabId[] = ['cockpit', 'carte', 'lunettes', 'checklist-q
 
 const route = useRoute()
 const router = useRouter()
-const critical = ref(false)
 
 const activeTab = computed<ExplorerTabId>(() => {
   const param = route.params.tab
@@ -34,14 +32,12 @@ function selectTab(tabId: ExplorerTabId) {
     <div class="mx-auto min-h-screen max-w-[390px] bg-slate-50 shadow-xl">
       <StatusHeader @home="router.push('/')" />
 
-      <CockpitTab v-if="activeTab === 'cockpit'" @trigger-critical="critical = true" />
+      <CockpitTab v-if="activeTab === 'cockpit'" />
       <MapTab v-else-if="activeTab === 'carte'" />
-      <VisorTab v-else-if="activeTab === 'lunettes'" @trigger-critical="critical = true" />
+      <VisorTab v-else-if="activeTab === 'lunettes'" />
       <ChecklistTab v-else-if="activeTab === 'checklist-qg'" />
 
       <BottomNav :tab="activeTab" @select="selectTab" />
-
-      <CriticalAlertModal v-if="critical" @close="critical = false" />
     </div>
   </div>
 </template>

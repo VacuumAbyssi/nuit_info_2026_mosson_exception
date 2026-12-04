@@ -4,12 +4,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import InventoryManager from '@/components/InventoryManager.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
+import { useAlertStore } from '@/stores/alerts'
 import { useWeatherStore } from '@/stores/weather'
 
-defineEmits<{
-  triggerCritical: []
-}>()
-
+const alertStore = useAlertStore()
 const weatherStore = useWeatherStore()
 
 onMounted(() => {
@@ -123,7 +121,7 @@ const stormRiskLabel = computed(() => {
         <div class="flex items-center gap-1.5">
           <button
             type="button"
-            class="grid h-9 w-9 place-items-center rounded-lg border border-slate-300 bg-slate-50 text-slate-700 hover:border-sky-600 hover:text-sky-700"
+            class="grid h-9 w-9 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:border-sky-500 hover:text-sky-700"
             aria-label="Actualiser la météo Open-Meteo"
             @click="weatherStore.fetchWeather()"
           >
@@ -134,28 +132,37 @@ const stormRiskLabel = computed(() => {
       </div>
 
       <div class="grid grid-cols-2 gap-2">
-        <div v-for="[k, v] in weatherMetrics" :key="k" class="rounded-lg bg-amber-50 p-2.5">
+        <div v-for="[k, v] in weatherMetrics" :key="k" class="rounded-xl bg-amber-50 p-2.5">
           <span class="tech-label text-amber-800">{{ k }}</span>
           <strong class="mt-1 block font-mono text-sm">{{ v }}</strong>
         </div>
       </div>
 
-      <div class="mt-3 flex items-center justify-between gap-2">
+      <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs text-slate-600">
           Risque orage <b>{{ stormRiskLabel }}</b>
         </span>
-        <button
-          type="button"
-          :class="[
-            'min-h-12 rounded-lg border px-3 text-xs font-bold transition',
-            weatherStore.stormSimulated
-              ? 'border-rose-400 bg-rose-50 text-rose-700'
-              : 'border-slate-300 bg-white text-slate-900',
-          ]"
-          @click="weatherStore.toggleStormSimulation()"
-        >
-          {{ weatherStore.stormSimulated ? 'Revenir météo réelle' : 'Simuler orage' }}
-        </button>
+        <div class="flex gap-1.5">
+          <button
+            type="button"
+            :class="[
+              'min-h-10 rounded-xl border px-3 text-xs font-bold transition',
+              weatherStore.stormSimulated
+                ? 'border-amber-400 bg-amber-50 text-amber-800'
+                : 'border-slate-200 bg-white text-slate-800 hover:border-amber-400',
+            ]"
+            @click="weatherStore.toggleStormSimulation()"
+          >
+            {{ weatherStore.stormSimulated ? 'Fin orage' : 'Simuler orage' }}
+          </button>
+          <button
+            type="button"
+            class="min-h-10 rounded-xl border border-rose-300 bg-rose-50 px-3 text-xs font-bold text-rose-700 transition hover:bg-rose-100"
+            @click="alertStore.triggerDisasterAlert()"
+          >
+            Catastrophe
+          </button>
+        </div>
       </div>
     </AppPanel>
 
@@ -166,7 +173,7 @@ const stormRiskLabel = computed(() => {
     <button
       type="button"
       class="fixed bottom-[74px] left-1/2 z-20 flex h-13 w-[calc(100%-24px)] max-w-[366px] -translate-x-1/2 items-center justify-center gap-2 rounded-2xl bg-rose-600 px-4 text-xs font-extrabold tracking-wide text-white shadow-md transition hover:bg-rose-700"
-      @click="$emit('triggerCritical')"
+      @click="alertStore.triggerSosAlert()"
     >
       <AppIcon name="alert" class="h-4 w-4" />
       SOS / RAPPEL ROBOT QrX16

@@ -11,11 +11,13 @@ import PriorityCommand from '@/components/PriorityCommand.vue'
 import TacticalMap from '@/components/TacticalMap.vue'
 import TelemetrySparkline from '@/components/TelemetrySparkline.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
+import { useAlertStore } from '@/stores/alerts'
 import { useChatStore } from '@/stores/chat'
 import { useNavigationStore } from '@/stores/navigation'
 import { useWeatherStore } from '@/stores/weather'
 
 const router = useRouter()
+const alertStore = useAlertStore()
 const chatStore = useChatStore()
 const navigationStore = useNavigationStore()
 const weatherStore = useWeatherStore()
@@ -37,11 +39,12 @@ const envMetrics = computed(() => {
   ] as const
 })
 
-const missionEvents = [
-  ['14:15', 'CH2019', 'Vipère détectée secteur B4'],
-  ['14:10', 'Navigation', 'Waypoint #2 atteint'],
-  ['13:45', 'Mission', 'Départ du camp'],
-] as const
+const eventToneColors = {
+  rose: 'border-rose-400',
+  amber: 'border-amber-400',
+  sky: 'border-sky-400',
+  emerald: 'border-emerald-400',
+} as const
 </script>
 
 <template>
@@ -59,9 +62,16 @@ const missionEvents = [
         <span class="rounded-full bg-sky-50 px-2.5 py-1 font-mono text-[10px] text-sky-700">
           WebRTC · 28 ms
         </span>
-        <span class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] text-emerald-700">
+        <span
+          :class="[
+            'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px]',
+            alertStore.hasVitalAnomaly || alertStore.activeAlert
+              ? 'bg-rose-50 text-rose-700'
+              : 'bg-emerald-50 text-emerald-700',
+          ]"
+        >
           <span class="status-dot" />
-          NOMINAL
+          {{ alertStore.activeAlert ? 'ALERTE ACTIVE' : 'NOMINAL' }}
         </span>
       </div>
     </header>
@@ -87,24 +97,43 @@ const missionEvents = [
               <span class="tech-label">Flux 1 Hz</span>
               <h2 class="font-bold">Télémétrie physiologique</h2>
             </div>
-            <span class="status-pill">NOMINAL</span>
+            <span
+              :class="[
+                'rounded-md px-2 py-1 text-[10px] font-extrabold',
+                alertStore.hasVitalAnomaly
+                  ? 'bg-rose-50 text-rose-700'
+                  : 'bg-emerald-50 text-emerald-700',
+              ]"
+            >
+              {{ alertStore.hasVitalAnomaly ? 'CRITIQUE' : 'NOMINAL' }}
+            </span>
           </div>
 
           <div class="mt-4 grid grid-cols-2 gap-2">
-            <div class="rounded-lg bg-emerald-50 p-3">
+            <div
+              :class="[
+                'rounded-lg p-3',
+                alertStore.heartRateBpm > 155 ? 'bg-rose-50 text-rose-700' : 'bg-emerald-50',
+              ]"
+            >
               <span class="tech-label">Pouls</span>
               <strong class="block font-mono text-2xl">
-                118 <small class="text-xs">bpm</small>
+                {{ alertStore.heartRateBpm }} <small class="text-xs">bpm</small>
               </strong>
             </div>
-            <div class="rounded-lg bg-sky-50 p-3">
+            <div
+              :class="[
+                'rounded-lg p-3',
+                alertStore.vigilancePct < 40 ? 'bg-rose-50 text-rose-700' : 'bg-sky-50',
+              ]"
+            >
               <span class="tech-label">Vigilance</span>
-              <strong class="block font-mono text-2xl">82%</strong>
+              <strong class="block font-mono text-2xl">{{ alertStore.vigilancePct }}%</strong>
             </div>
           </div>
 
           <div class="mt-3 h-32">
-            <TelemetrySparkline />
+            <TelemetrySparkline :critical="alertStore.hasVitalAnomaly" />
             <div class="-mt-8">
               <TelemetrySparkline cyan />
             </div>
@@ -143,29 +172,42 @@ const missionEvents = [
         <AppPanel class="p-4">
           <span class="tech-label">Journal mission</span>
           <h2 class="mb-3 font-bold">Événements &amp; alertes</h2>
-          <div
-            v-for="[time, title, desc] in missionEvents"
-            :key="time"
-            class="flex gap-3 border-l-2 border-slate-300 py-2 pl-3"
-          >
-            <span class="font-mono text-[10px]">{{ time }}</span>
-            <div>
-              <b class="block text-[10px]">{{ title }}</b>
-              <span class="text-[10px] text-slate-500">{{ desc }}</span>
+          <div class="max-h-44 space-y-1 overflow-y-auto">
+            <div
+              v-for="ev in alertStore.eventLog"
+              :key="ev.id"
+              :class="['flex gap-3 border-l-2 py-1.5 pl-3', eventToneColors[ev.tone]]"
+            >
+              <span class="font-mono text-[10px]">{{ ev.time }}</span>
+              <div>
+                <b class="block text-[10px]">{{ ev.title }}</b>
+                <span class="text-[10px] text-slate-500">{{ ev.desc }}</span>
+              </div>
             </div>
           </div>
         </AppPanel>
 
         <AppPanel class="p-4">
           <span class="tech-label">Actions immédiates</span>
-          <h2 class="mb-3 font-bold">Ordres prioritaires</h2>
+          <h2 class="mb-3 font-bold">Ordres &amp; déclencheurs</h2>
           <div class="space-y-2">
-            <PriorityCommand tone="amber" icon="droplet" text="ORDONNER PAUSE HYDRATATION" />
-            <PriorityCommand tone="sky" icon="robot" text="ENVOYER ROBOT MULE QrX16" />
+            <PriorityCommand
+              tone="amber"
+              icon="droplet"
+              text="ALERTE ORAGE / PAUSE ABRI"
+              @click="weatherStore.toggleStormSimulation()"
+            />
+            <PriorityCommand
+              tone="sky"
+              icon="activity"
+              text="ALERTE SIGNES VITAUX CRITIQUES"
+              @click="alertStore.triggerVitalsAlert(166, 30)"
+            />
             <PriorityCommand
               tone="rose"
               icon="alert"
-              text="DÉCLENCHER ÉVACUATION / RETOUR CAMP"
+              text="DÉCLENCHER ÉVACUATION / CATASTROPHE"
+              @click="alertStore.triggerDisasterAlert()"
             />
           </div>
         </AppPanel>
