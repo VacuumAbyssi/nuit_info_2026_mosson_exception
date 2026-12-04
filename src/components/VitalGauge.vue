@@ -8,7 +8,7 @@ const props = withDefaults(
     label: string
     value: string
     pct: number
-    tone?: 'emerald' | 'sky' | 'amber'
+    tone?: 'emerald' | 'sky' | 'amber' | 'rose'
     icon: IconName
   }>(),
   {
@@ -17,6 +17,7 @@ const props = withDefaults(
 )
 
 const toneClasses = computed(() => {
+  if (props.tone === 'rose') return { bar: 'bg-rose-600', text: 'text-rose-700' }
   if (props.tone === 'sky') return { bar: 'bg-sky-600', text: 'text-sky-700' }
   if (props.tone === 'amber') return { bar: 'bg-amber-600', text: 'text-amber-700' }
   return { bar: 'bg-emerald-600', text: 'text-emerald-700' }

@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
-import VitalGauge from '@/components/VitalGauge.vue'
+import InventoryManager from '@/components/InventoryManager.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
 import { useWeatherStore } from '@/stores/weather'
 
@@ -164,15 +164,7 @@ const stormRiskLabel = computed(() => {
 
     <WeatherForecastSection />
 
-    <AppPanel class="space-y-5 p-4">
-      <div>
-        <span class="tech-label">Autonomie mission</span>
-        <h2 class="font-bold">Ressources vitales</h2>
-      </div>
-      <VitalGauge label="Eau restante" value="4.2 L / 6.0 L" :pct="70" tone="sky" icon="droplet" />
-      <VitalGauge label="Rations nourriture" value="3 / 4" :pct="75" icon="food" />
-      <VitalGauge label="Batterie globale" value="84 %" :pct="84" icon="battery" />
-    </AppPanel>
+    <InventoryManager />
 
     <button
       type="button"

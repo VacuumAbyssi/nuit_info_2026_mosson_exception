@@ -1,0 +1,141 @@
+import { computed, ref, watch } from 'vue'
+import { defineStore } from 'pinia'
+
+const STORAGE_KEY = 'namib_inventory_v1'
+
+interface StoredInventory {
+  waterLiters: number
+  maxWaterLiters: number
+  foodRations: number
+  maxFoodRations: number
+}
+
+function round1(val: number): number {
+  return Math.round(val * 10) / 10
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, val))
+}
+
+function loadInitialInventory(): StoredInventory {
+  const defaults: StoredInventory = {
+    waterLiters: 4.2,
+    maxWaterLiters: 6.0,
+    foodRations: 3,
+    maxFoodRations: 4,
+  }
+
+  if (typeof window === 'undefined') return defaults
+
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY)
+    if (!raw) return defaults
+    const parsed = JSON.parse(raw) as Partial<StoredInventory>
+    return {
+      waterLiters:
+        typeof parsed.waterLiters === 'number'
+          ? round1(clamp(parsed.waterLiters, 0, defaults.maxWaterLiters))
+          : defaults.waterLiters,
+      maxWaterLiters: defaults.maxWaterLiters,
+      foodRations:
+        typeof parsed.foodRations === 'number'
+          ? round1(clamp(parsed.foodRations, 0, defaults.maxFoodRations))
+          : defaults.foodRations,
+      maxFoodRations: defaults.maxFoodRations,
+    }
+  } catch {
+    return defaults
+  }
+}
+
+export const useInventoryStore = defineStore('inventory', () => {
+  const initial = loadInitialInventory()
+
+  const waterLiters = ref(initial.waterLiters)
+  const maxWaterLiters = ref(initial.maxWaterLiters)
+  const foodRations = ref(initial.foodRations)
+  const maxFoodRations = ref(initial.maxFoodRations)
+
+  watch(
+    [waterLiters, maxWaterLiters, foodRations, maxFoodRations],
+    ([w, maxW, f, maxF]) => {
+      if (typeof window === 'undefined') return
+      try {
+        window.localStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            waterLiters: w,
+            maxWaterLiters: maxW,
+            foodRations: f,
+            maxFoodRations: maxF,
+          }),
+        )
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    { deep: false },
+  )
+
+  const waterPct = computed(() =>
+    Math.round((waterLiters.value / Math.max(0.1, maxWaterLiters.value)) * 100),
+  )
+
+  const foodPct = computed(() =>
+    Math.round((foodRations.value / Math.max(1, maxFoodRations.value)) * 100),
+  )
+
+  const waterLabel = computed(
+    () => `${waterLiters.value.toFixed(1)} L / ${maxWaterLiters.value.toFixed(1)} L`,
+  )
+
+  const foodLabel = computed(() => `${foodRations.value} / ${maxFoodRations.value}`)
+
+  function setWater(amount: number) {
+    if (!Number.isFinite(amount)) return
+    waterLiters.value = round1(clamp(amount, 0, maxWaterLiters.value))
+  }
+
+  function addWater(amount: number) {
+    if (!Number.isFinite(amount) || amount <= 0) return
+    setWater(waterLiters.value + amount)
+  }
+
+  function consumeWater(amount: number) {
+    if (!Number.isFinite(amount) || amount <= 0) return
+    setWater(waterLiters.value - amount)
+  }
+
+  function setFood(amount: number) {
+    if (!Number.isFinite(amount)) return
+    foodRations.value = round1(clamp(amount, 0, maxFoodRations.value))
+  }
+
+  function addFood(amount: number) {
+    if (!Number.isFinite(amount) || amount <= 0) return
+    setFood(foodRations.value + amount)
+  }
+
+  function consumeFood(amount: number) {
+    if (!Number.isFinite(amount) || amount <= 0) return
+    setFood(foodRations.value - amount)
+  }
+
+  return {
+    waterLiters,
+    maxWaterLiters,
+    foodRations,
+    maxFoodRations,
+    waterPct,
+    foodPct,
+    waterLabel,
+    foodLabel,
+    setWater,
+    addWater,
+    consumeWater,
+    setFood,
+    addFood,
+    consumeFood,
+  }
+})

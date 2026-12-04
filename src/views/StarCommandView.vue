@@ -6,10 +6,10 @@ import AppIcon from '@/components/AppIcon.vue'
 import AppPanel from '@/components/AppPanel.vue'
 import ChatComposer from '@/components/ChatComposer.vue'
 import ChatMessage from '@/components/ChatMessage.vue'
+import InventoryManager from '@/components/InventoryManager.vue'
 import PriorityCommand from '@/components/PriorityCommand.vue'
 import TacticalMap from '@/components/TacticalMap.vue'
 import TelemetrySparkline from '@/components/TelemetrySparkline.vue'
-import VitalGauge from '@/components/VitalGauge.vue'
 import WeatherForecastSection from '@/components/WeatherForecastSection.vue'
 import { useChatStore } from '@/stores/chat'
 import { useNavigationStore } from '@/stores/navigation'
@@ -113,13 +113,7 @@ const missionEvents = [
           </div>
         </AppPanel>
 
-        <AppPanel class="space-y-5 p-4">
-          <span class="tech-label">Ressources explorateur</span>
-          <VitalGauge label="Eau" value="4.2 L / 6 L" :pct="70" tone="sky" icon="droplet" />
-          <VitalGauge label="Nourriture" value="3 / 4" :pct="75" icon="food" />
-          <VitalGauge label="Batterie" value="84 %" :pct="84" icon="battery" />
-          <VitalGauge label="Batterie Visor" value="76 %" :pct="76" icon="glasses" />
-        </AppPanel>
+        <InventoryManager show-visor-battery />
       </div>
 
       <div class="flex min-h-0 flex-col gap-3">
